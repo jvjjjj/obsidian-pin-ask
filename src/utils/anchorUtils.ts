@@ -1,6 +1,6 @@
 import { QaAnchor } from '../types';
 
-const BLOCK_PREFIX_REGEX = /^\s*(?:[-*+]|\d+\.|>+|\#{1,6})\s+/;
+const BLOCK_PREFIX_REGEX = /^\s*(?:[-*+]|\d+\.|>+|#{1,6})\s+/;
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const CONTEXT_WINDOW = 48;
 

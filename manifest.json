@@ -1,8 +1,8 @@
 {
   "id": "pin-ask",
   "name": "Pin Ask",
-  "version": "0.1.0",
-  "minAppVersion": "1.5.0",
+  "version": "0.1.1",
+  "minAppVersion": "1.7.2",
   "description": "Highlight text to get full-note AI explanations in a draggable popover or sidebar chat, with zero-pollution inline pins.",
   "author": "jvjjjj",
   "authorUrl": "https://github.com/jvjjjj",

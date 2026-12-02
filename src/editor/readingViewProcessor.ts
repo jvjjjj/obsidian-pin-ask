@@ -125,9 +125,10 @@ function applyThreadDecorationToElement(
       targetNode = targetNode.splitText(localStart);
     }
 
-    const span = document.createElement('span');
-    span.className = 'agy-qa-anchor-text';
-    span.dataset.qaId = thread.id;
+    const span = createSpan({
+      cls: 'agy-qa-anchor-text',
+      attr: { 'data-qa-id': thread.id },
+    });
     targetNode.parentNode?.insertBefore(span, targetNode);
     span.appendChild(targetNode);
 
@@ -300,10 +301,9 @@ function captureAnchorFromReadingSelection(
     return { exact: '', prefix: '', suffix: '' };
   }
 
-  const endEl =
-    range.endContainer instanceof Element
-      ? range.endContainer
-      : range.endContainer.parentElement;
+  const endEl = range.endContainer.instanceOf(Element)
+    ? range.endContainer
+    : range.endContainer.parentElement;
   const blockEl = endEl?.closest(
     'p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, pre, div'
   );
@@ -448,9 +448,9 @@ export function registerReadingViewSupport(params: {
     const target = evt.target;
     if (!(target instanceof Node)) return;
 
-    const previewRoot = (target instanceof Element ? target : target.parentElement)?.closest(
-      '.markdown-preview-view'
-    );
+    const previewRoot = (
+      target.instanceOf(Element) ? target : target.parentElement
+    )?.closest('.markdown-preview-view');
     if (!previewRoot) return;
 
     const selection = window.getSelection();

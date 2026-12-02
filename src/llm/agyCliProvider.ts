@@ -12,7 +12,7 @@ interface PendingTurn {
   receivedDelta: boolean;
   accumulated: string;
   conversationId?: string;
-  timeoutTimer: ReturnType<typeof setTimeout>;
+  timeoutTimer: number;
 }
 
 interface AgySession {
@@ -21,7 +21,7 @@ interface AgySession {
   conversationId?: string;
   pendingTurn: PendingTurn | null;
   stderrTail: string;
-  idleTimer: ReturnType<typeof setTimeout> | null;
+  idleTimer: number | null;
 }
 
 const SESSION_IDLE_MS = 5 * 60 * 1000;
@@ -107,8 +107,8 @@ export class AgyCliProvider implements LlmProvider {
       session = await this.createSession(thread.id, settings, resumeId);
     }
 
-    if (session.idleTimer) {
-      clearTimeout(session.idleTimer);
+    if (session.idleTimer !== null) {
+      window.clearTimeout(session.idleTimer);
       session.idleTimer = null;
     }
 
@@ -192,7 +192,7 @@ export class AgyCliProvider implements LlmProvider {
       }
 
       if (event.type === 'result') {
-        clearTimeout(turn.timeoutTimer);
+        window.clearTimeout(turn.timeoutTimer);
         session.pendingTurn = null;
         if (event.conversationId) {
           session.conversationId = event.conversationId;
@@ -230,7 +230,7 @@ export class AgyCliProvider implements LlmProvider {
       session.pendingTurn = null;
       this.sessions.delete(threadId);
       if (turn) {
-        clearTimeout(turn.timeoutTimer);
+        window.clearTimeout(turn.timeoutTimer);
         turn.reject(err);
       }
     });
@@ -241,7 +241,7 @@ export class AgyCliProvider implements LlmProvider {
       session.pendingTurn = null;
       this.sessions.delete(threadId);
       if (turn) {
-        clearTimeout(turn.timeoutTimer);
+        window.clearTimeout(turn.timeoutTimer);
         const detail = session.stderrTail.trim();
         turn.reject(
           new Error(
@@ -271,7 +271,7 @@ export class AgyCliProvider implements LlmProvider {
       }
 
       const timeoutMs = Math.max(15, timeoutSec || 180) * 1000;
-      const timeoutTimer = setTimeout(() => {
+      const timeoutTimer = window.setTimeout(() => {
         if (session.pendingTurn) {
           session.pendingTurn = null;
           reject(new Error(`agy 响应超时（超过 ${Math.round(timeoutMs / 1000)} 秒）。`));
@@ -279,7 +279,7 @@ export class AgyCliProvider implements LlmProvider {
       }, timeoutMs);
 
       const onAbort = () => {
-        clearTimeout(timeoutTimer);
+        window.clearTimeout(timeoutTimer);
         session.pendingTurn = null;
         reject(new Error('已停止生成。'));
       };
@@ -309,7 +309,7 @@ export class AgyCliProvider implements LlmProvider {
       try {
         session.proc.stdin.write(payload + '\n', 'utf8');
       } catch (err) {
-        clearTimeout(timeoutTimer);
+        window.clearTimeout(timeoutTimer);
         signal.removeEventListener('abort', onAbort);
         session.pendingTurn = null;
         reject(err instanceof Error ? err : new Error(String(err)));
@@ -318,10 +318,10 @@ export class AgyCliProvider implements LlmProvider {
   }
 
   private armIdleTimer(session: AgySession): void {
-    if (session.idleTimer) {
-      clearTimeout(session.idleTimer);
+    if (session.idleTimer !== null) {
+      window.clearTimeout(session.idleTimer);
     }
-    session.idleTimer = setTimeout(() => {
+    session.idleTimer = window.setTimeout(() => {
       this.disposeThread(session.threadId);
     }, SESSION_IDLE_MS);
   }
@@ -330,8 +330,8 @@ export class AgyCliProvider implements LlmProvider {
     const session = this.sessions.get(threadId);
     if (!session) return;
     this.sessions.delete(threadId);
-    if (session.idleTimer) {
-      clearTimeout(session.idleTimer);
+    if (session.idleTimer !== null) {
+      window.clearTimeout(session.idleTimer);
       session.idleTimer = null;
     }
     if (session.pendingTurn) {
@@ -361,7 +361,7 @@ export class AgyCliProvider implements LlmProvider {
       let stderr = '';
       let settled = false;
 
-      const timer = setTimeout(() => {
+      const timer = window.setTimeout(() => {
         if (settled) return;
         settled = true;
         try {
@@ -380,7 +380,7 @@ export class AgyCliProvider implements LlmProvider {
       proc.on('error', (err: NodeJS.ErrnoException) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         if (err.code === 'ENOENT') {
           resolve({
             ok: false,
@@ -394,7 +394,7 @@ export class AgyCliProvider implements LlmProvider {
       proc.on('close', (code) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         if (code === 0) {
           resolve({ ok: true, message: `检测到 agy CLI 可用（路径：${resolvedBin}）。` });
         } else {

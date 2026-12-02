@@ -44,10 +44,10 @@ export function createBadgeButton(
   completedTurns: number,
   onClick: BadgeClickHandler
 ): HTMLButtonElement {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'agy-qa-badge';
-  btn.dataset.qaId = threadId;
+  const btn = createEl('button', {
+    cls: 'agy-qa-badge',
+    attr: { type: 'button', 'data-qa-id': threadId },
+  });
   updateBadgeButtonCount(btn, completedTurns);
 
   btn.addEventListener('mousedown', (e) => {
@@ -74,18 +74,14 @@ export function updateBadgeButtonCount(btn: HTMLButtonElement, completedTurns: n
 
   let iconSpan = btn.querySelector<HTMLElement>('.agy-qa-badge-icon');
   if (!iconSpan) {
-    iconSpan = document.createElement('span');
-    iconSpan.className = 'agy-qa-badge-icon';
+    iconSpan = btn.createSpan({ cls: 'agy-qa-badge-icon' });
     setIcon(iconSpan, 'message-square');
-    btn.appendChild(iconSpan);
   }
 
   let countSpan = btn.querySelector<HTMLElement>('.agy-qa-badge-count');
   if (turns > 0) {
     if (!countSpan) {
-      countSpan = document.createElement('span');
-      countSpan.className = 'agy-qa-badge-count';
-      btn.appendChild(countSpan);
+      countSpan = btn.createSpan({ cls: 'agy-qa-badge-count' });
     }
     countSpan.textContent = String(turns);
   } else if (countSpan) {

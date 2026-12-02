@@ -1,18 +1,19 @@
-/* Soft inline QA anchor styling (only affects ==text==%%qa:id%%, leaving normal ==highlights== intact) */
-.agy-qa-anchor-text,
-mark.agy-qa-anchor-text,
-.cm-s-obsidian .agy-qa-anchor-text {
-  background-color: color-mix(in srgb, var(--interactive-accent) 10%, transparent) !important;
-  color: inherit !important;
+/* Soft inline QA anchor styling (only affects external QA spans, leaving normal ==highlights== intact) */
+.markdown-rendered .agy-qa-anchor-text,
+.markdown-preview-view span.agy-qa-anchor-text,
+.cm-s-obsidian .cm-line .agy-qa-anchor-text {
+  background-color: color-mix(in srgb, var(--interactive-accent) 10%, transparent);
+  color: inherit;
   border-bottom: 1.5px dashed var(--interactive-accent);
   border-radius: 2px;
   padding: 0 2px;
   transition: background-color 0.15s ease;
 }
 
-.agy-qa-anchor-text:hover,
-mark.agy-qa-anchor-text:hover {
-  background-color: color-mix(in srgb, var(--interactive-accent) 18%, transparent) !important;
+.markdown-rendered .agy-qa-anchor-text:hover,
+.markdown-preview-view span.agy-qa-anchor-text:hover,
+.cm-s-obsidian .cm-line .agy-qa-anchor-text:hover {
+  background-color: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
 }
 
 /* Inline clickable QA badge */
@@ -248,12 +249,24 @@ mark.agy-qa-anchor-text:hover {
 }
 
 /* Right Sidebar View */
-.agy-qa-sidebar {
+.workspace-leaf-content[data-type="agy-qa-sidebar-view"] .view-content.agy-qa-sidebar {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 0 !important;
+  padding: 0;
   overflow: hidden;
+}
+
+.agy-qa-popover.is-resized {
+  max-height: none;
+}
+
+.agy-qa-hidden {
+  display: none;
+}
+
+.agy-qa-settings-textarea {
+  width: 100%;
 }
 
 .agy-qa-sidebar-header {

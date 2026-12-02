@@ -32,7 +32,7 @@ export class QaPopoverManager {
   private dragCleanup: (() => void) | null = null;
   private resizeCleanup: (() => void) | null = null;
   private unsubscribeStream: (() => void) | null = null;
-  private streamThrottleTimer: ReturnType<typeof setTimeout> | null = null;
+  private streamThrottleTimer: number | null = null;
   private deleteConfirmPending = false;
   private isPinned = true;
 
@@ -47,9 +47,10 @@ export class QaPopoverManager {
     this.closeInternal();
 
     const thread = this.store.getThread(threadId);
-    const popover = document.createElement('div');
-    popover.className = 'agy-qa-popover';
-    popover.setAttribute('role', 'dialog');
+    const popover = document.body.createDiv({
+      cls: 'agy-qa-popover',
+      attr: { role: 'dialog' },
+    });
 
     this.activeThreadId = threadId;
     this.activeEl = popover;
@@ -62,7 +63,6 @@ export class QaPopoverManager {
 
     this.renderShell(popover, thread);
     this.renderBodyAndSyncFooter();
-    document.body.appendChild(popover);
 
     const anchorRect = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : anchor;
     const settings = this.store.getSettings();
@@ -77,15 +77,15 @@ export class QaPopoverManager {
       if (this.conversationController.isStreaming(updatedId)) {
         this.scheduleStreamBodyRerender();
       } else {
-        if (this.streamThrottleTimer) {
-          clearTimeout(this.streamThrottleTimer);
+        if (this.streamThrottleTimer !== null) {
+          window.clearTimeout(this.streamThrottleTimer);
           this.streamThrottleTimer = null;
         }
         this.renderBodyAndSyncFooter();
       }
     });
 
-    setTimeout(() => {
+    window.setTimeout(() => {
       if (this.activeEl !== popover) return;
       this.outsideClickHandler = (e: MouseEvent) => {
         if (this.isPinned) return;
@@ -118,8 +118,8 @@ export class QaPopoverManager {
       this.resizeCleanup();
       this.resizeCleanup = null;
     }
-    if (this.streamThrottleTimer) {
-      clearTimeout(this.streamThrottleTimer);
+    if (this.streamThrottleTimer !== null) {
+      window.clearTimeout(this.streamThrottleTimer);
       this.streamThrottleTimer = null;
     }
     if (this.unsubscribeStream) {
@@ -285,7 +285,7 @@ export class QaPopoverManager {
       text: '删除标记',
       attr: { type: 'button' },
     });
-    deleteBtn.addEventListener('click', async (e) => {
+    deleteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const threadId = this.activeThreadId;
       if (!threadId) return;
@@ -296,7 +296,7 @@ export class QaPopoverManager {
       }
       deleteBtn.disabled = true;
       this.closeInternal();
-      await this.callbacks.onDeleteThread(threadId);
+      void this.callbacks.onDeleteThread(threadId);
     });
     this.deleteBtnEl = deleteBtn;
 
@@ -353,8 +353,10 @@ export class QaPopoverManager {
 
         const nextLeft = Math.max(margin, Math.min(maxLeft, startLeft + dx));
         const nextTop = Math.max(margin, Math.min(maxTop, startTop + dy));
-        popover.style.left = `${Math.round(nextLeft)}px`;
-        popover.style.top = `${Math.round(nextTop)}px`;
+        popover.setCssStyles({
+          left: `${Math.round(nextLeft)}px`,
+          top: `${Math.round(nextTop)}px`,
+        });
       };
 
       const cleanup = () => {
@@ -394,9 +396,11 @@ export class QaPopoverManager {
         const maxH = Math.max(220, window.innerHeight - rect.top - 8);
         const nextW = Math.max(300, Math.min(maxW, startWidth + dx));
         const nextH = Math.max(220, Math.min(maxH, startHeight + dy));
-        popover.style.width = `${Math.round(nextW)}px`;
-        popover.style.height = `${Math.round(nextH)}px`;
-        popover.style.maxHeight = 'none';
+        popover.addClass('is-resized');
+        popover.setCssStyles({
+          width: `${Math.round(nextW)}px`,
+          height: `${Math.round(nextH)}px`,
+        });
       };
 
       const cleanup = () => {
@@ -415,8 +419,8 @@ export class QaPopoverManager {
   }
 
   private scheduleStreamBodyRerender(): void {
-    if (this.streamThrottleTimer) return;
-    this.streamThrottleTimer = setTimeout(() => {
+    if (this.streamThrottleTimer !== null) return;
+    this.streamThrottleTimer = window.setTimeout(() => {
       this.streamThrottleTimer = null;
       this.renderBodyAndSyncFooter();
     }, 80);
@@ -425,7 +429,7 @@ export class QaPopoverManager {
   private syncFooterState(isStreaming: boolean): void {
     if (this.stopBtnEl) {
       this.stopBtnEl.hidden = !isStreaming;
-      this.stopBtnEl.style.display = isStreaming ? '' : 'none';
+      this.stopBtnEl.toggleClass('agy-qa-hidden', !isStreaming);
     }
     if (this.deleteBtnEl) {
       this.deleteBtnEl.textContent = this.deleteConfirmPending ? '确认删除？' : '删除标记';
@@ -581,12 +585,12 @@ export class QaPopoverManager {
 
     if (typeof bounds.width === 'number' && bounds.width >= 300) {
       const clampedW = Math.min(Math.max(300, vw - margin * 2), bounds.width);
-      popover.style.width = `${Math.round(clampedW)}px`;
+      popover.setCssStyles({ width: `${Math.round(clampedW)}px` });
     }
     if (typeof bounds.height === 'number' && bounds.height >= 220) {
       const clampedH = Math.min(Math.max(220, vh - margin * 2), bounds.height);
-      popover.style.height = `${Math.round(clampedH)}px`;
-      popover.style.maxHeight = 'none';
+      popover.addClass('is-resized');
+      popover.setCssStyles({ height: `${Math.round(clampedH)}px` });
     }
 
     const rect = popover.getBoundingClientRect();
@@ -596,8 +600,10 @@ export class QaPopoverManager {
 
     const left = Math.max(margin, Math.min(maxLeft, bounds.left));
     const top = Math.max(margin, Math.min(maxTop, bounds.top));
-    popover.style.left = `${Math.round(left)}px`;
-    popover.style.top = `${Math.round(top)}px`;
+    popover.setCssStyles({
+      left: `${Math.round(left)}px`,
+      top: `${Math.round(top)}px`,
+    });
   }
 
   private positionPopover(popover: HTMLElement, rect: DOMRect): void {
@@ -624,7 +630,9 @@ export class QaPopoverManager {
       top = Math.max(margin, vh - height - margin);
     }
 
-    popover.style.left = `${Math.round(left)}px`;
-    popover.style.top = `${Math.round(top)}px`;
+    popover.setCssStyles({
+      left: `${Math.round(left)}px`,
+      top: `${Math.round(top)}px`,
+    });
   }
 }

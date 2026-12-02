@@ -26,7 +26,7 @@ export type StoreListener = () => void;
 export class ThreadStore {
   private data: PluginData = createDefaultPluginData();
   private listeners = new Set<StoreListener>();
-  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveTimer: number | null = null;
   private readonly debounceMs: number;
 
   constructor(private readonly adapter: StorageAdapter, debounceMs = 400) {
@@ -279,18 +279,18 @@ export class ThreadStore {
   }
 
   private scheduleSave(): void {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
     }
-    this.saveTimer = setTimeout(() => {
+    this.saveTimer = window.setTimeout(() => {
       this.saveTimer = null;
       void this.adapter.save(this.data);
     }, this.debounceMs);
   }
 
   async flushSave(): Promise<void> {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
     await this.adapter.save(this.data);

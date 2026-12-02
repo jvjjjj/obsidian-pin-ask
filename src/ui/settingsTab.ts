@@ -82,7 +82,7 @@ export class QaSettingTab extends PluginSettingTab {
       .setDesc('右键选择「AI 答疑（立即解释）」时自动发送的问题模板。')
       .addTextArea((area) => {
         area.inputEl.rows = 2;
-        area.inputEl.style.width = '100%';
+        area.inputEl.addClass('agy-qa-settings-textarea');
         area
           .setPlaceholder(DEFAULT_SETTINGS.defaultExplainPrompt)
           .setValue(settings.defaultExplainPrompt)
@@ -98,7 +98,7 @@ export class QaSettingTab extends PluginSettingTab {
       .setDesc('指导模型答疑风格与只读约束。')
       .addTextArea((area) => {
         area.inputEl.rows = 4;
-        area.inputEl.style.width = '100%';
+        area.inputEl.addClass('agy-qa-settings-textarea');
         area
           .setPlaceholder(DEFAULT_SETTINGS.systemPrompt)
           .setValue(settings.systemPrompt)

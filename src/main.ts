@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view';
-import { Editor, MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf } from 'obsidian';
+import { Editor, MarkdownView, Plugin, TFile, WorkspaceLeaf } from 'obsidian';
 import { captureAnchorFromEditor } from './editor/anchorMutations';
 import {
   BadgeClickHandler,
@@ -137,7 +137,7 @@ export default class PinAskPlugin extends Plugin {
 
     this.addCommand({
       id: 'open-sidebar',
-      name: '打开 Pin Ask 划词答疑侧栏',
+      name: '打开划词答疑侧栏',
       callback: () => {
         void this.activateSidebarLeaf();
       },
@@ -237,7 +237,7 @@ export default class PinAskPlugin extends Plugin {
           { isAutoPrompt: true }
         );
       }
-      requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
         const target =
           this.findBadgeElement(thread.id) ?? selectionRect ?? this.getFallbackCenterRect();
         this.popoverManager.open(thread.id, target);
@@ -289,7 +289,7 @@ export default class PinAskPlugin extends Plugin {
           { isAutoPrompt: true }
         );
       }
-      requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
         const target = this.findBadgeElement(thread.id) ?? anchorRect;
         this.popoverManager.open(thread.id, target);
       });
@@ -315,7 +315,7 @@ export default class PinAskPlugin extends Plugin {
     }
 
     if (activeView && typeof savedScroll === 'number') {
-      requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
         activeView.currentMode?.applyScroll(savedScroll);
       });
     }

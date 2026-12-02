@@ -39,7 +39,7 @@ export class QaSidebarView extends ItemView {
   private messagesContainerEl: HTMLElement | null = null;
   private textareaEl: HTMLTextAreaElement | null = null;
   private sendBtnEl: HTMLButtonElement | null = null;
-  private streamThrottleTimer: ReturnType<typeof setTimeout> | null = null;
+  private streamThrottleTimer: number | null = null;
   private unsubscribeStore: (() => void) | null = null;
   private unsubscribeStream: (() => void) | null = null;
   private deleteConfirmPending = false;
@@ -82,8 +82,8 @@ export class QaSidebarView extends ItemView {
       if (streaming) {
         this.scheduleStreamRerender(thread);
       } else {
-        if (this.streamThrottleTimer) {
-          clearTimeout(this.streamThrottleTimer);
+        if (this.streamThrottleTimer !== null) {
+          window.clearTimeout(this.streamThrottleTimer);
           this.streamThrottleTimer = null;
         }
         if (this.messagesContainerEl && this.renderComponent) {
@@ -103,8 +103,8 @@ export class QaSidebarView extends ItemView {
       this.unsubscribeStream();
       this.unsubscribeStream = null;
     }
-    if (this.streamThrottleTimer) {
-      clearTimeout(this.streamThrottleTimer);
+    if (this.streamThrottleTimer !== null) {
+      window.clearTimeout(this.streamThrottleTimer);
       this.streamThrottleTimer = null;
     }
     this.disposeRenderComponent();
@@ -121,7 +121,7 @@ export class QaSidebarView extends ItemView {
     }
 
     if (options?.focusInput) {
-      requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
         this.textareaEl?.focus();
       });
     }
@@ -203,17 +203,18 @@ export class QaSidebarView extends ItemView {
       if (this.deleteConfirmPending) {
         delBtn.addClass('is-confirming');
       }
-      delBtn.addEventListener('click', async () => {
+      delBtn.addEventListener('click', () => {
         if (!this.deleteConfirmPending) {
           this.deleteConfirmPending = true;
           this.renderView();
           return;
         }
         if (thread) {
-          await this.callbacks.onDeleteThread(thread.id);
-          this.activeThreadId = null;
-          this.deleteConfirmPending = false;
-          this.renderView();
+          void this.callbacks.onDeleteThread(thread.id).then(() => {
+            this.activeThreadId = null;
+            this.deleteConfirmPending = false;
+            this.renderView();
+          });
         }
       });
     }
@@ -255,12 +256,12 @@ export class QaSidebarView extends ItemView {
     this.textareaEl = textarea;
 
     textarea.addEventListener('input', () => {
-      textarea.style.height = 'auto';
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+      textarea.setCssStyles({ height: 'auto' });
+      textarea.setCssStyles({ height: `${Math.min(textarea.scrollHeight, 160)}px` });
     });
 
     textarea.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         const val = textarea.value.trim();
         if (
@@ -269,7 +270,7 @@ export class QaSidebarView extends ItemView {
           !this.conversationController.isStreaming(this.activeThreadId)
         ) {
           textarea.value = '';
-          textarea.style.height = 'auto';
+          textarea.setCssStyles({ height: 'auto' });
           void this.submitFromComposer(this.activeThreadId, val);
         }
       }
@@ -304,14 +305,14 @@ export class QaSidebarView extends ItemView {
       const val = textarea.value.trim();
       if (!val) return;
       textarea.value = '';
-      textarea.style.height = 'auto';
+      textarea.setCssStyles({ height: 'auto' });
       void this.submitFromComposer(this.activeThreadId, val);
     });
   }
 
   private async submitFromComposer(threadId: string, prompt: string): Promise<void> {
     const p = this.conversationController.submitQuestion(threadId, prompt);
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       if (this.messagesContainerEl) {
         this.messagesContainerEl.scrollTop = this.messagesContainerEl.scrollHeight;
       }
@@ -396,7 +397,7 @@ export class QaSidebarView extends ItemView {
     }
 
     if (scrollToBottomOnOpen) {
-      requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
         container.scrollTop = container.scrollHeight;
       });
     } else {
@@ -476,8 +477,8 @@ export class QaSidebarView extends ItemView {
   }
 
   private scheduleStreamRerender(thread: QaThread): void {
-    if (this.streamThrottleTimer) return;
-    this.streamThrottleTimer = setTimeout(() => {
+    if (this.streamThrottleTimer !== null) return;
+    this.streamThrottleTimer = window.setTimeout(() => {
       this.streamThrottleTimer = null;
       if (this.messagesContainerEl && this.renderComponent) {
         this.renderMessagesList(this.messagesContainerEl, thread, this.renderComponent, false);
