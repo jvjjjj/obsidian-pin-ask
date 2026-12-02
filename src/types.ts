@@ -1,3 +1,10 @@
+import {
+  DEFAULT_EXPLAIN_PROMPTS,
+  DEFAULT_SYSTEM_PROMPTS,
+  LanguageSetting,
+  isBuiltInExplainPrompt,
+} from './i18n';
+
 export type ProviderType = 'agy' | 'gemini' | 'openai';
 
 export interface QaAnchor {
@@ -39,6 +46,7 @@ export interface QaThread {
 }
 
 export interface PluginSettings {
+  language: LanguageSetting;
   provider: ProviderType;
   agyBinaryPath: string;
   agyModel: string;
@@ -62,6 +70,7 @@ export interface PluginData {
 }
 
 export const DEFAULT_SETTINGS: PluginSettings = {
+  language: 'auto',
   provider: 'agy',
   agyBinaryPath: 'agy',
   agyModel: '',
@@ -73,10 +82,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   openaiApiKey: '',
   openaiModel: 'gpt-4o-mini',
   maxDocChars: 60000,
-  systemPrompt:
-    '你是一个专注于阅读理解与深度学习的笔记答疑助手。请结合当前笔记的全文上下文和用户划中的重点段落，用清晰、准确、简洁的中文回答问题（支持 Markdown 和 LaTeX 公式）。注意：你处于纯只读答疑模式，绝对不要调用任何写入文件、修改笔记或执行终端命令的工具，直接输出回答即可。',
-  defaultExplainPrompt:
-    '请结合当前文档的全文上下文，清晰准确地解释我划中的这部分内容的含义、背景与关键要点。',
+  systemPrompt: DEFAULT_SYSTEM_PROMPTS.zh,
+  defaultExplainPrompt: DEFAULT_EXPLAIN_PROMPTS.zh,
   rememberPopoverPosition: true,
   savedPopoverBounds: null,
 };
@@ -112,6 +119,6 @@ export function isHiddenAutoPromptMessage(
   const trimmed = msg.content.trim();
   return (
     trimmed === settings.defaultExplainPrompt.trim() ||
-    trimmed === DEFAULT_SETTINGS.defaultExplainPrompt.trim()
+    isBuiltInExplainPrompt(trimmed)
   );
 }

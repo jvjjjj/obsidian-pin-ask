@@ -1,5 +1,6 @@
 import { requestUrl } from 'obsidian';
 import { buildSystemContextPrompt } from '../context/contextBuilder';
+import { getLocale, t } from '../i18n';
 import { PluginSettings } from '../types';
 import { createLineBuffer } from './agyParser';
 import { streamHttpPost } from './httpStream';
@@ -19,9 +20,10 @@ export class GeminiApiProvider implements LlmProvider {
 
   async streamReply(req: LlmRequest, cb: LlmStreamCallbacks): Promise<void> {
     const { settings, thread, documentTitle, documentContext, userPrompt, signal } = req;
+    const locale = getLocale(settings);
     const apiKey = settings.geminiApiKey.trim();
     if (!apiKey) {
-      cb.onError(new Error('请先在插件设置中填写 Gemini API Key。'));
+      cb.onError(new Error(t(locale, 'errGeminiNoKey')));
       return;
     }
 
@@ -86,13 +88,14 @@ export class GeminiApiProvider implements LlmProvider {
           contents,
         }),
         signal,
+        locale,
         onChunk: (chunk) => lineBuffer.push(chunk),
       });
       lineBuffer.flush();
       cb.onComplete(fullText);
     } catch (err) {
       if (signal.aborted) {
-        cb.onError(new Error('已停止生成。'));
+        cb.onError(new Error(t(locale, 'errStopped')));
         return;
       }
       cb.onError(err instanceof Error ? err : new Error(String(err)));
@@ -100,9 +103,10 @@ export class GeminiApiProvider implements LlmProvider {
   }
 
   async testConnection(settings: PluginSettings): Promise<ConnectionTestResult> {
+    const locale = getLocale(settings);
     const apiKey = settings.geminiApiKey.trim();
     if (!apiKey) {
-      return { ok: false, message: '请先填写 Gemini API Key。' };
+      return { ok: false, message: t(locale, 'errGeminiNoKeyShort') };
     }
     const baseUrl = (settings.geminiBaseUrl || 'https://generativelanguage.googleapis.com').replace(
       /\/+$/,
@@ -116,13 +120,21 @@ export class GeminiApiProvider implements LlmProvider {
     try {
       const resp = await requestUrl({ url, method: 'GET', throw: false });
       if (resp.status < 200 || resp.status >= 300) {
-        return { ok: false, message: `连接失败 (${resp.status}): ${resp.text || '请求被拒绝'}` };
+        return {
+          ok: false,
+          message: t(locale, 'errConnectionFailed', {
+            status: resp.status,
+            detail: resp.text || t(locale, 'errRequestRejected'),
+          }),
+        };
       }
-      return { ok: true, message: `Gemini API 连接成功（模型：${model}）。` };
+      return { ok: true, message: t(locale, 'okGeminiConnected', { model }) };
     } catch (err) {
       return {
         ok: false,
-        message: `网络请求异常：${err instanceof Error ? err.message : String(err)}`,
+        message: t(locale, 'errNetworkError', {
+          detail: err instanceof Error ? err.message : String(err),
+        }),
       };
     }
   }

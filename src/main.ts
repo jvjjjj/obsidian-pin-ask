@@ -13,6 +13,7 @@ import {
 } from './editor/readingViewProcessor';
 import { QaConversationController } from './llm/conversationController';
 import { ProviderManager } from './llm/providerManager';
+import { getEffectiveExplainPrompt, getLocale, t } from './i18n';
 import { ThreadStore } from './store/threadStore';
 import { QaAnchor, hasCompletedAnswer } from './types';
 import { QaPopoverManager } from './ui/qaPopover';
@@ -89,10 +90,11 @@ export default class PinAskPlugin extends Plugin {
         const selection = editor.getSelection();
         if (!selection || !selection.trim() || !info.file) return;
 
+        const locale = getLocale(this.store.getSettings());
         const filePath = info.file.path;
         menu.addItem((item) =>
           item
-            .setTitle('AI 立即解释')
+            .setTitle(t(locale, 'menuAiExplain'))
             .setIcon('sparkles')
             .onClick(() => {
               void this.startQaFromEditor(editor, filePath, true);
@@ -100,7 +102,7 @@ export default class PinAskPlugin extends Plugin {
         );
         menu.addItem((item) =>
           item
-            .setTitle('AI 进一步提问')
+            .setTitle(t(locale, 'menuAiAsk'))
             .setIcon('message-square')
             .onClick(() => {
               void this.startQaFromEditor(editor, filePath, false);
@@ -109,9 +111,11 @@ export default class PinAskPlugin extends Plugin {
       })
     );
 
+    const initialLocale = getLocale(this.store.getSettings());
+
     this.addCommand({
       id: 'explain-selection',
-      name: 'AI 立即解释：解释选中内容（小窗）',
+      name: t(initialLocale, 'cmdExplainSelection'),
       editorCheckCallback: (checking, editor, ctx) => {
         const hasSelection = Boolean(editor.getSelection().trim()) && Boolean(ctx.file);
         if (checking) return hasSelection;
@@ -124,7 +128,7 @@ export default class PinAskPlugin extends Plugin {
 
     this.addCommand({
       id: 'ask-selection',
-      name: 'AI 进一步提问（右侧栏）',
+      name: t(initialLocale, 'cmdAskSelection'),
       editorCheckCallback: (checking, editor, ctx) => {
         const hasSelection = Boolean(editor.getSelection().trim()) && Boolean(ctx.file);
         if (checking) return hasSelection;
@@ -137,7 +141,7 @@ export default class PinAskPlugin extends Plugin {
 
     this.addCommand({
       id: 'open-sidebar',
-      name: '打开划词答疑侧栏',
+      name: t(initialLocale, 'cmdOpenSidebar'),
       callback: () => {
         void this.activateSidebarLeaf();
       },
@@ -233,7 +237,7 @@ export default class PinAskPlugin extends Plugin {
       if (!hasCompletedAnswer(thread) && !this.conversationController.isStreaming(thread.id)) {
         void this.conversationController.submitQuestion(
           thread.id,
-          this.store.getSettings().defaultExplainPrompt,
+          getEffectiveExplainPrompt(this.store.getSettings()),
           { isAutoPrompt: true }
         );
       }
@@ -285,7 +289,7 @@ export default class PinAskPlugin extends Plugin {
       if (!hasCompletedAnswer(thread) && !this.conversationController.isStreaming(thread.id)) {
         void this.conversationController.submitQuestion(
           thread.id,
-          this.store.getSettings().defaultExplainPrompt,
+          getEffectiveExplainPrompt(this.store.getSettings()),
           { isAutoPrompt: true }
         );
       }

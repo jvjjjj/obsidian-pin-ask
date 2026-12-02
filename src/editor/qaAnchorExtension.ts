@@ -8,6 +8,7 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import { App, MarkdownView, editorInfoField, editorLivePreviewField, setIcon } from 'obsidian';
+import { Locale, detectObsidianLocale, getLocale, t } from '../i18n';
 import { ThreadStore } from '../store/threadStore';
 import { countCompletedTurns, hasCompletedAnswer } from '../types';
 import { resolveAnchorInText } from '../utils/anchorUtils';
@@ -21,17 +22,22 @@ class QaBadgeWidget extends WidgetType {
   constructor(
     private readonly threadId: string,
     private readonly messageCount: number,
+    private readonly locale: Locale,
     private readonly onClick: BadgeClickHandler
   ) {
     super();
   }
 
   eq(other: QaBadgeWidget): boolean {
-    return this.threadId === other.threadId && this.messageCount === other.messageCount;
+    return (
+      this.threadId === other.threadId &&
+      this.messageCount === other.messageCount &&
+      this.locale === other.locale
+    );
   }
 
   toDOM(): HTMLElement {
-    return createBadgeButton(this.threadId, this.messageCount, this.onClick);
+    return createBadgeButton(this.threadId, this.messageCount, this.onClick, this.locale);
   }
 
   ignoreEvent(): boolean {
@@ -42,13 +48,14 @@ class QaBadgeWidget extends WidgetType {
 export function createBadgeButton(
   threadId: string,
   completedTurns: number,
-  onClick: BadgeClickHandler
+  onClick: BadgeClickHandler,
+  locale: Locale = detectObsidianLocale()
 ): HTMLButtonElement {
   const btn = createEl('button', {
     cls: 'agy-qa-badge',
     attr: { type: 'button', 'data-qa-id': threadId },
   });
-  updateBadgeButtonCount(btn, completedTurns);
+  updateBadgeButtonCount(btn, completedTurns, locale);
 
   btn.addEventListener('mousedown', (e) => {
     e.preventDefault();
@@ -64,13 +71,22 @@ export function createBadgeButton(
   return btn;
 }
 
-export function updateBadgeButtonCount(btn: HTMLButtonElement, completedTurns: number): void {
+export function updateBadgeButtonCount(
+  btn: HTMLButtonElement,
+  completedTurns: number,
+  locale: Locale = detectObsidianLocale()
+): void {
   const turns = Math.max(0, completedTurns);
   btn.setAttribute(
     'aria-label',
-    turns > 0 ? `查看 AI 答疑（${turns} 轮）` : '查看 AI 答疑'
+    turns > 0
+      ? t(locale, 'badgeAriaWithCount', { count: turns })
+      : t(locale, 'badgeAriaEmpty')
   );
-  btn.title = turns > 0 ? `点击查看 AI 解答（${turns} 轮对话）` : '点击打开 AI 答疑';
+  btn.title =
+    turns > 0
+      ? t(locale, 'badgeTitleWithCount', { count: turns })
+      : t(locale, 'badgeTitleEmpty');
 
   let iconSpan = btn.querySelector<HTMLElement>('.agy-qa-badge-icon');
   if (!iconSpan) {
@@ -137,6 +153,7 @@ export function createQaAnchorExtension(
 
         const docText = view.state.doc.toString();
         const docLen = view.state.doc.length;
+        const locale = getLocale(store.getSettings());
         const items: PendingDecoration[] = [];
 
         for (const thread of threads) {
@@ -162,7 +179,12 @@ export function createQaAnchorExtension(
             to: end,
             side: 1,
             deco: Decoration.widget({
-              widget: new QaBadgeWidget(thread.id, countCompletedTurns(thread), onClickBadge),
+              widget: new QaBadgeWidget(
+                thread.id,
+                countCompletedTurns(thread),
+                locale,
+                onClickBadge
+              ),
               side: 1,
             }),
           });

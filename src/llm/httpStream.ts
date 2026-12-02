@@ -1,5 +1,6 @@
 import http from 'node:http';
 import https from 'node:https';
+import { Locale, detectObsidianLocale, t } from '../i18n';
 
 export interface HttpStreamPostOptions {
   url: string;
@@ -7,14 +8,16 @@ export interface HttpStreamPostOptions {
   body: string;
   signal: AbortSignal;
   onChunk: (textChunk: string) => void;
+  locale?: Locale;
 }
 
 export function streamHttpPost(options: HttpStreamPostOptions): Promise<void> {
   const { url, headers = {}, body, signal, onChunk } = options;
+  const locale = options.locale ?? detectObsidianLocale();
 
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
-      reject(new Error('已停止生成。'));
+      reject(new Error(t(locale, 'errStopped')));
       return;
     }
 
@@ -43,7 +46,7 @@ export function streamHttpPost(options: HttpStreamPostOptions): Promise<void> {
           res.on('end', () => {
             finishError(
               new Error(
-                `HTTP ${statusCode} ${res.statusMessage ?? ''}: ${errBody || '请求失败'}`.trim()
+                `HTTP ${statusCode} ${res.statusMessage ?? ''}: ${errBody || t(locale, 'errRequestFailed')}`.trim()
               )
             );
           });
@@ -71,7 +74,7 @@ export function streamHttpPost(options: HttpStreamPostOptions): Promise<void> {
       } catch {
         // ignore
       }
-      finishError(new Error('已停止生成。'));
+      finishError(new Error(t(locale, 'errStopped')));
     };
 
     const cleanup = () => {

@@ -1,5 +1,6 @@
 import { requestUrl } from 'obsidian';
 import { buildSystemContextPrompt } from '../context/contextBuilder';
+import { getLocale, t } from '../i18n';
 import { PluginSettings } from '../types';
 import { createLineBuffer } from './agyParser';
 import { streamHttpPost } from './httpStream';
@@ -15,6 +16,7 @@ export class OpenAiApiProvider implements LlmProvider {
 
   async streamReply(req: LlmRequest, cb: LlmStreamCallbacks): Promise<void> {
     const { settings, thread, documentTitle, documentContext, userPrompt, signal } = req;
+    const locale = getLocale(settings);
     const baseUrl = (settings.openaiBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
     const model = (settings.openaiModel || 'gpt-4o-mini').trim();
     const apiKey = settings.openaiApiKey.trim();
@@ -76,13 +78,14 @@ export class OpenAiApiProvider implements LlmProvider {
           messages,
         }),
         signal,
+        locale,
         onChunk: (chunk) => lineBuffer.push(chunk),
       });
       lineBuffer.flush();
       cb.onComplete(fullText);
     } catch (err) {
       if (signal.aborted) {
-        cb.onError(new Error('已停止生成。'));
+        cb.onError(new Error(t(locale, 'errStopped')));
         return;
       }
       cb.onError(err instanceof Error ? err : new Error(String(err)));
@@ -90,6 +93,7 @@ export class OpenAiApiProvider implements LlmProvider {
   }
 
   async testConnection(settings: PluginSettings): Promise<ConnectionTestResult> {
+    const locale = getLocale(settings);
     const baseUrl = (settings.openaiBaseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
     const apiKey = settings.openaiApiKey.trim();
     const model = (settings.openaiModel || 'gpt-4o-mini').trim();
@@ -107,13 +111,21 @@ export class OpenAiApiProvider implements LlmProvider {
         throw: false,
       });
       if (resp.status < 200 || resp.status >= 300) {
-        return { ok: false, message: `连接失败 (${resp.status}): ${resp.text || '请求被拒绝'}` };
+        return {
+          ok: false,
+          message: t(locale, 'errConnectionFailed', {
+            status: resp.status,
+            detail: resp.text || t(locale, 'errRequestRejected'),
+          }),
+        };
       }
-      return { ok: true, message: `OpenAI 兼容接口连接成功（当前模型：${model}）。` };
+      return { ok: true, message: t(locale, 'okOpenaiConnected', { model }) };
     } catch (err) {
       return {
         ok: false,
-        message: `网络请求异常：${err instanceof Error ? err.message : String(err)}`,
+        message: t(locale, 'errNetworkError', {
+          detail: err instanceof Error ? err.message : String(err),
+        }),
       };
     }
   }

@@ -30,6 +30,9 @@
   - **Google Gemini API**: Direct streaming SSE via `streamGenerateContent`.
   - **OpenAI-Compatible API**: Works with OpenAI, DeepSeek, OpenRouter, Ollama, and any `/v1/chat/completions` endpoint.
 
+- **Automatic Bilingual UI (中 / EN)**
+  - Automatically follows Obsidian's display language (Simplified Chinese or English) for menus, popovers, sidebar, settings, notices, and built-in default prompts, or can be manually overridden in **Settings → Pin Ask → Interface language**.
+
 ---
 
 ## Installation

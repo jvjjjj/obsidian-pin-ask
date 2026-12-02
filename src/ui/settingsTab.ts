@@ -1,7 +1,19 @@
 import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
+import {
+  DEFAULT_EXPLAIN_PROMPTS,
+  DEFAULT_SYSTEM_PROMPTS,
+  LanguageSetting,
+  Locale,
+  getEffectiveExplainPrompt,
+  getEffectiveSystemPrompt,
+  getLocale,
+  isBuiltInExplainPrompt,
+  isBuiltInSystemPrompt,
+  t,
+} from '../i18n';
 import { ProviderManager } from '../llm/providerManager';
 import { ThreadStore } from '../store/threadStore';
-import { DEFAULT_SETTINGS, ProviderType } from '../types';
+import { ProviderType } from '../types';
 
 export class QaSettingTab extends PluginSettingTab {
   constructor(
@@ -18,15 +30,31 @@ export class QaSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     const settings = this.store.getSettings();
+    const locale = getLocale(settings);
 
     new Setting(containerEl)
-      .setName('模型后端')
-      .setDesc('选择用于划词答疑的模型接入方式（支持随时切换）。')
+      .setName(t(locale, 'settingLanguageName'))
+      .setDesc(t(locale, 'settingLanguageDesc'))
       .addDropdown((drop) =>
         drop
-          .addOption('agy', 'Google Antigravity CLI (agy)')
-          .addOption('gemini', 'Google Gemini API（直连）')
-          .addOption('openai', 'OpenAI 兼容 API（OpenAI / DeepSeek / Ollama 等）')
+          .addOption('auto', t(locale, 'langAuto'))
+          .addOption('zh', t(locale, 'langZh'))
+          .addOption('en', t(locale, 'langEn'))
+          .setValue(settings.language ?? 'auto')
+          .onChange(async (val) => {
+            await this.store.updateSettings({ language: val as LanguageSetting });
+            this.display();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName(t(locale, 'settingProviderName'))
+      .setDesc(t(locale, 'settingProviderDesc'))
+      .addDropdown((drop) =>
+        drop
+          .addOption('agy', t(locale, 'providerOptionAgy'))
+          .addOption('gemini', t(locale, 'providerOptionGemini'))
+          .addOption('openai', t(locale, 'providerOptionOpenai'))
           .setValue(settings.provider)
           .onChange(async (val) => {
             await this.store.updateSettings({ provider: val as ProviderType });
@@ -35,36 +63,37 @@ export class QaSettingTab extends PluginSettingTab {
       );
 
     if (settings.provider === 'agy') {
-      this.renderAgySection(containerEl);
+      this.renderAgySection(containerEl, locale);
     } else if (settings.provider === 'gemini') {
-      this.renderGeminiSection(containerEl);
+      this.renderGeminiSection(containerEl, locale);
     } else {
-      this.renderOpenAiSection(containerEl);
+      this.renderOpenAiSection(containerEl, locale);
     }
 
     // Connection test button
     new Setting(containerEl)
-      .setName('连接与可用性检测')
-      .setDesc('测试当前所选后端是否已正确配置并可通信。')
+      .setName(t(locale, 'settingConnTestName'))
+      .setDesc(t(locale, 'settingConnTestDesc'))
       .addButton((btn) =>
         btn
-          .setButtonText('立即检测')
+          .setButtonText(t(locale, 'btnTestNow'))
           .setCta()
           .onClick(async () => {
+            const activeLocale = getLocale(this.store.getSettings());
             btn.setDisabled(true);
-            btn.setButtonText('检测中…');
+            btn.setButtonText(t(activeLocale, 'btnTesting'));
             const res = await this.providerManager.testConnection(this.store.getSettings());
             btn.setDisabled(false);
-            btn.setButtonText('立即检测');
+            btn.setButtonText(t(activeLocale, 'btnTestNow'));
             new Notice(res.ok ? `✅ ${res.message}` : `❌ ${res.message}`, 6000);
           })
       );
 
-    new Setting(containerEl).setName('上下文与提示词').setHeading();
+    new Setting(containerEl).setName(t(locale, 'headingContextPrompts')).setHeading();
 
     new Setting(containerEl)
-      .setName('文档上下文最大字符数')
-      .setDesc('超过此长度的笔记会自动保留开头、划词前后大窗口与结尾。默认 60000。')
+      .setName(t(locale, 'settingMaxDocCharsName'))
+      .setDesc(t(locale, 'settingMaxDocCharsDesc'))
       .addText((text) =>
         text
           .setPlaceholder('60000')
@@ -78,42 +107,42 @@ export class QaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('「AI 答疑」默认快捷提问词')
-      .setDesc('右键选择「AI 答疑（立即解释）」时自动发送的问题模板。')
+      .setName(t(locale, 'settingDefaultExplainName'))
+      .setDesc(t(locale, 'settingDefaultExplainDesc'))
       .addTextArea((area) => {
         area.inputEl.rows = 2;
         area.inputEl.addClass('agy-qa-settings-textarea');
         area
-          .setPlaceholder(DEFAULT_SETTINGS.defaultExplainPrompt)
-          .setValue(settings.defaultExplainPrompt)
+          .setPlaceholder(DEFAULT_EXPLAIN_PROMPTS[locale])
+          .setValue(getEffectiveExplainPrompt(settings))
           .onChange(async (val) => {
             await this.store.updateSettings({
-              defaultExplainPrompt: val.trim() || DEFAULT_SETTINGS.defaultExplainPrompt,
+              defaultExplainPrompt: isBuiltInExplainPrompt(val) ? '' : val.trim(),
             });
           });
       });
 
     new Setting(containerEl)
-      .setName('系统提示词 (System Prompt)')
-      .setDesc('指导模型答疑风格与只读约束。')
+      .setName(t(locale, 'settingSystemPromptName'))
+      .setDesc(t(locale, 'settingSystemPromptDesc'))
       .addTextArea((area) => {
         area.inputEl.rows = 4;
         area.inputEl.addClass('agy-qa-settings-textarea');
         area
-          .setPlaceholder(DEFAULT_SETTINGS.systemPrompt)
-          .setValue(settings.systemPrompt)
+          .setPlaceholder(DEFAULT_SYSTEM_PROMPTS[locale])
+          .setValue(getEffectiveSystemPrompt(settings))
           .onChange(async (val) => {
             await this.store.updateSettings({
-              systemPrompt: val.trim() || DEFAULT_SETTINGS.systemPrompt,
+              systemPrompt: isBuiltInSystemPrompt(val) ? '' : val.trim(),
             });
           });
       });
 
-    new Setting(containerEl).setName('小窗交互').setHeading();
+    new Setting(containerEl).setName(t(locale, 'headingPopoverBehavior')).setHeading();
 
     new Setting(containerEl)
-      .setName('记忆小窗位置与大小')
-      .setDesc('开启后，拖动或缩放小窗会自动记住位置与尺寸，下次打开直接出现在上次的位置。')
+      .setName(t(locale, 'settingRememberPopoverName'))
+      .setDesc(t(locale, 'settingRememberPopoverDesc'))
       .addToggle((toggle) =>
         toggle
           .setValue(settings.rememberPopoverPosition)
@@ -123,23 +152,23 @@ export class QaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('重置小窗位置')
-      .setDesc('清除已记忆的小窗位置和尺寸，恢复为跟随划词附近弹出。')
+      .setName(t(locale, 'settingResetPopoverName'))
+      .setDesc(t(locale, 'settingResetPopoverDesc'))
       .addButton((btn) =>
-        btn.setButtonText('立即重置').onClick(async () => {
+        btn.setButtonText(t(locale, 'btnResetNow')).onClick(async () => {
           await this.store.savePopoverBounds(null);
-          new Notice('已重置小窗位置与大小');
+          new Notice(t(getLocale(this.store.getSettings()), 'noticeResetPopover'));
         })
       );
   }
 
-  private renderAgySection(containerEl: HTMLElement): void {
+  private renderAgySection(containerEl: HTMLElement, locale: Locale): void {
     const settings = this.store.getSettings();
-    new Setting(containerEl).setName('Antigravity CLI (agy) 配置').setHeading();
+    new Setting(containerEl).setName(t(locale, 'headingAgyConfig')).setHeading();
 
     new Setting(containerEl)
-      .setName('agy 命令路径')
-      .setDesc('默认使用系统 PATH 中的 agy；若未加入 PATH，可填写完整可执行文件路径。')
+      .setName(t(locale, 'settingAgyPathName'))
+      .setDesc(t(locale, 'settingAgyPathDesc'))
       .addText((text) =>
         text
           .setPlaceholder('agy')
@@ -150,11 +179,11 @@ export class QaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('指定模型（可选）')
-      .setDesc('留空则使用 agy 默认模型；也可填写 agy models 中的模型名称。')
+      .setName(t(locale, 'settingAgyModelName'))
+      .setDesc(t(locale, 'settingAgyModelDesc'))
       .addText((text) =>
         text
-          .setPlaceholder('留空使用默认模型')
+          .setPlaceholder(t(locale, 'settingAgyModelPlaceholder'))
           .setValue(settings.agyModel)
           .onChange(async (val) => {
             await this.store.updateSettings({ agyModel: val.trim() });
@@ -162,8 +191,8 @@ export class QaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('单轮响应超时（秒）')
-      .setDesc('默认 180 秒。')
+      .setName(t(locale, 'settingAgyTimeoutName'))
+      .setDesc(t(locale, 'settingAgyTimeoutDesc'))
       .addText((text) =>
         text
           .setPlaceholder('180')
@@ -177,13 +206,13 @@ export class QaSettingTab extends PluginSettingTab {
       );
   }
 
-  private renderGeminiSection(containerEl: HTMLElement): void {
+  private renderGeminiSection(containerEl: HTMLElement, locale: Locale): void {
     const settings = this.store.getSettings();
-    new Setting(containerEl).setName('Google Gemini API 配置').setHeading();
+    new Setting(containerEl).setName(t(locale, 'headingGeminiConfig')).setHeading();
 
     new Setting(containerEl)
-      .setName('Gemini API Key')
-      .setDesc('从 Google AI Studio 获取的 API Key。')
+      .setName(t(locale, 'settingGeminiKeyName'))
+      .setDesc(t(locale, 'settingGeminiKeyDesc'))
       .addText((text) => {
         text.inputEl.type = 'password';
         text
@@ -195,8 +224,8 @@ export class QaSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName('Gemini 模型')
-      .setDesc('例如 gemini-2.5-flash、gemini-2.5-pro。')
+      .setName(t(locale, 'settingGeminiModelName'))
+      .setDesc(t(locale, 'settingGeminiModelDesc'))
       .addText((text) =>
         text
           .setPlaceholder('gemini-2.5-flash')
@@ -209,8 +238,8 @@ export class QaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('API Base URL')
-      .setDesc('默认 https://generativelanguage.googleapis.com（如有代理可自行修改）。')
+      .setName(t(locale, 'settingGeminiBaseUrlName'))
+      .setDesc(t(locale, 'settingGeminiBaseUrlDesc'))
       .addText((text) =>
         text
           .setPlaceholder('https://generativelanguage.googleapis.com')
@@ -223,13 +252,13 @@ export class QaSettingTab extends PluginSettingTab {
       );
   }
 
-  private renderOpenAiSection(containerEl: HTMLElement): void {
+  private renderOpenAiSection(containerEl: HTMLElement, locale: Locale): void {
     const settings = this.store.getSettings();
-    new Setting(containerEl).setName('OpenAI 兼容 API 配置').setHeading();
+    new Setting(containerEl).setName(t(locale, 'headingOpenaiConfig')).setHeading();
 
     new Setting(containerEl)
-      .setName('Base URL')
-      .setDesc('兼容 /chat/completions 的接口地址（如 OpenAI、DeepSeek、Ollama）。')
+      .setName(t(locale, 'settingOpenaiBaseUrlName'))
+      .setDesc(t(locale, 'settingOpenaiBaseUrlDesc'))
       .addText((text) =>
         text
           .setPlaceholder('https://api.openai.com/v1')
@@ -242,8 +271,8 @@ export class QaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('API Key')
-      .setDesc('本地 Ollama 等无需鉴权的服务可留空。')
+      .setName(t(locale, 'settingOpenaiKeyName'))
+      .setDesc(t(locale, 'settingOpenaiKeyDesc'))
       .addText((text) => {
         text.inputEl.type = 'password';
         text
@@ -255,8 +284,8 @@ export class QaSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName('模型名称')
-      .setDesc('例如 gpt-4o-mini、deepseek-chat、qwen2.5 等。')
+      .setName(t(locale, 'settingOpenaiModelName'))
+      .setDesc(t(locale, 'settingOpenaiModelDesc'))
       .addText((text) =>
         text
           .setPlaceholder('gpt-4o-mini')

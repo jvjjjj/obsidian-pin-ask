@@ -7,6 +7,7 @@ import {
   setIcon,
 } from 'obsidian';
 import { jumpToAnchor } from '../editor/anchorMutations';
+import { Locale, getLocale, t } from '../i18n';
 import { QaConversationController } from '../llm/conversationController';
 import { ThreadStore } from '../store/threadStore';
 import {
@@ -19,11 +20,16 @@ import {
 
 export const VIEW_TYPE_QA_SIDEBAR = 'agy-qa-sidebar-view';
 
-const PROVIDER_LABELS: Record<ProviderType, string> = {
-  agy: 'agy CLI',
-  gemini: 'Gemini API',
-  openai: 'OpenAI 兼容',
-};
+function getProviderLabel(locale: Locale, provider: ProviderType): string {
+  switch (provider) {
+    case 'agy':
+      return t(locale, 'providerAgy');
+    case 'gemini':
+      return t(locale, 'providerGemini');
+    case 'openai':
+      return t(locale, 'providerOpenai');
+  }
+}
 
 export interface SidebarViewCallbacks {
   onDeleteThread: (threadId: string) => Promise<void>;
@@ -57,8 +63,12 @@ export class QaSidebarView extends ItemView {
     return VIEW_TYPE_QA_SIDEBAR;
   }
 
+  private locale(): Locale {
+    return getLocale(this.store.getSettings());
+  }
+
   getDisplayText(): string {
-    return 'Pin Ask 划词答疑';
+    return t(this.locale(), 'sidebarTitle');
   }
 
   getIcon(): string {
@@ -67,7 +77,7 @@ export class QaSidebarView extends ItemView {
 
   async onOpen(): Promise<void> {
     this.unsubscribeStore = this.store.onChange(() => {
-      if (this.activeThreadId && !this.conversationController.isStreaming(this.activeThreadId)) {
+      if (!this.activeThreadId || !this.conversationController.isStreaming(this.activeThreadId)) {
         this.renderView();
       }
     });
@@ -162,19 +172,21 @@ export class QaSidebarView extends ItemView {
       this.activeThreadId = thread?.id ?? null;
     }
 
+    const settings = this.store.getSettings();
+    const locale = getLocale(settings);
+
     const header = root.createDiv({ cls: 'agy-qa-sidebar-header' });
     const titleRow = header.createDiv({ cls: 'agy-qa-sidebar-title-row' });
 
     const docLabel = titleRow.createDiv({ cls: 'agy-qa-sidebar-doc' });
     docLabel.textContent = thread
       ? thread.filePath.split('/').pop() ?? thread.filePath
-      : 'Pin Ask 划词答疑';
+      : t(locale, 'sidebarTitle');
     docLabel.title = thread?.filePath ?? '';
 
-    const settings = this.store.getSettings();
     titleRow.createSpan({
       cls: 'agy-qa-provider-pill',
-      text: PROVIDER_LABELS[settings.provider],
+      text: getProviderLabel(locale, settings.provider),
     });
 
     if (thread) {
@@ -197,7 +209,9 @@ export class QaSidebarView extends ItemView {
 
       const delBtn = controlsRow.createEl('button', {
         cls: 'agy-qa-btn-danger agy-qa-btn-sm',
-        text: this.deleteConfirmPending ? '确认删除？' : '删除标记',
+        text: this.deleteConfirmPending
+          ? t(locale, 'btnConfirmDelete')
+          : t(locale, 'btnDeletePin'),
         attr: { type: 'button' },
       });
       if (this.deleteConfirmPending) {
@@ -222,14 +236,14 @@ export class QaSidebarView extends ItemView {
     if (!thread) {
       const emptyState = root.createDiv({ cls: 'agy-qa-sidebar-empty' });
       emptyState.createEl('p', {
-        text: '在笔记中选中任意文字，右键选择「AI 立即解释」或「AI 进一步提问」即可开始。',
+        text: t(locale, 'sidebarEmptyGuide'),
       });
       return;
     }
 
     const quoteCard = root.createDiv({
       cls: 'agy-qa-quote-card',
-      attr: { title: '点击跳转到原文标记位置' },
+      attr: { title: t(locale, 'sidebarQuoteJumpTitle') },
     });
     const quoteIcon = quoteCard.createSpan({ cls: 'agy-qa-quote-icon' });
     setIcon(quoteIcon, 'quote');
@@ -250,7 +264,7 @@ export class QaSidebarView extends ItemView {
       cls: 'agy-qa-input',
       attr: {
         rows: '2',
-        placeholder: '结合全文继续提问…（Enter 发送，Shift+Enter 换行）',
+        placeholder: t(locale, 'sidebarInputPlaceholder'),
       },
     });
     this.textareaEl = textarea;
@@ -280,7 +294,7 @@ export class QaSidebarView extends ItemView {
     const isStreaming = this.conversationController.isStreaming(thread.id);
     const sendBtn = composerActions.createEl('button', {
       cls: isStreaming ? 'agy-qa-btn-stop' : 'mod-cta',
-      text: isStreaming ? '停止生成' : '发送',
+      text: isStreaming ? t(locale, 'btnStop') : t(locale, 'btnSend'),
       attr: { type: 'button' },
     });
     this.sendBtnEl = sendBtn;
@@ -296,7 +310,7 @@ export class QaSidebarView extends ItemView {
           void this.callbacks.onDeleteThread(idToDelete).then(() => {
             this.renderView();
           });
-          new Notice('已停止生成并取消标记');
+          new Notice(t(this.locale(), 'noticeStoppedRemoved'));
           return;
         }
         this.updateComposerState(false);
@@ -328,6 +342,7 @@ export class QaSidebarView extends ItemView {
   ): void {
     const isStreaming = this.conversationController.isStreaming(thread.id);
     const settings = this.store.getSettings();
+    const locale = getLocale(settings);
     const lastMsg = thread.messages[thread.messages.length - 1];
 
     // Fast in-place streaming update: preserve user scroll position cleanly
@@ -352,7 +367,7 @@ export class QaSidebarView extends ItemView {
       const savedScrollTop = container.scrollTop;
       mdEl.empty();
       if (!lastMsg.content.trim()) {
-        mdEl.createDiv({ cls: 'agy-qa-thinking', text: '正在结合全文思考…' });
+        mdEl.createDiv({ cls: 'agy-qa-thinking', text: t(locale, 'popoverThinking') });
       } else {
         void MarkdownRenderer.render(this.app, lastMsg.content, mdEl, thread.filePath, streamComp);
       }
@@ -373,7 +388,7 @@ export class QaSidebarView extends ItemView {
     if (thread.messages.length === 0) {
       container.createDiv({
         cls: 'agy-qa-messages-hint',
-        text: '已读取当前文档全文，请输入你想问的问题。',
+        text: t(locale, 'sidebarMessagesEmptyHint'),
       });
       return;
     }
@@ -412,6 +427,7 @@ export class QaSidebarView extends ItemView {
     index: number,
     comp: Component
   ): HTMLElement | null {
+    const locale = this.locale();
     const bubble = container.createDiv({
       cls: `agy-qa-msg agy-qa-msg-${msg.role}`,
       attr: { 'data-msg-id': msg.id },
@@ -420,19 +436,19 @@ export class QaSidebarView extends ItemView {
     const meta = bubble.createDiv({ cls: 'agy-qa-msg-meta' });
     meta.createSpan({
       cls: 'agy-qa-msg-role',
-      text: msg.role === 'user' ? '你' : 'AI 解答',
+      text: msg.role === 'user' ? t(locale, 'sidebarRoleUser') : t(locale, 'sidebarRoleAssistant'),
     });
 
     const actions = meta.createDiv({ cls: 'agy-qa-msg-actions' });
     if (msg.role === 'assistant' && msg.content.trim().length > 0) {
       const copyBtn = actions.createEl('button', {
         cls: 'agy-qa-icon-btn',
-        attr: { type: 'button', title: '复制回答' },
+        attr: { type: 'button', title: t(locale, 'btnCopyAnswer') },
       });
       setIcon(copyBtn, 'copy');
       copyBtn.addEventListener('click', () => {
         void navigator.clipboard.writeText(msg.content);
-        new Notice('已复制回答内容');
+        new Notice(t(locale, 'noticeCopiedAnswer'));
       });
     }
 
@@ -446,7 +462,7 @@ export class QaSidebarView extends ItemView {
       if (prevUserMsg) {
         const retryBtn = errBox.createEl('button', {
           cls: 'agy-qa-btn-retry',
-          text: '重试',
+          text: t(locale, 'btnRetry'),
           attr: { type: 'button' },
         });
         retryBtn.addEventListener('click', () => {
@@ -458,7 +474,7 @@ export class QaSidebarView extends ItemView {
       return null;
     }
     if (!msg.content.trim()) {
-      body.createDiv({ cls: 'agy-qa-thinking', text: '正在结合全文思考…' });
+      body.createDiv({ cls: 'agy-qa-thinking', text: t(locale, 'popoverThinking') });
     } else {
       void MarkdownRenderer.render(this.app, msg.content, body, thread.filePath, comp);
     }
@@ -467,11 +483,12 @@ export class QaSidebarView extends ItemView {
 
   private updateComposerState(isStreaming: boolean): void {
     if (!this.sendBtnEl) return;
+    const locale = this.locale();
     if (isStreaming) {
-      this.sendBtnEl.textContent = '停止生成';
+      this.sendBtnEl.textContent = t(locale, 'btnStop');
       this.sendBtnEl.className = 'agy-qa-btn-stop';
     } else {
-      this.sendBtnEl.textContent = '发送';
+      this.sendBtnEl.textContent = t(locale, 'btnSend');
       this.sendBtnEl.className = 'mod-cta';
     }
   }

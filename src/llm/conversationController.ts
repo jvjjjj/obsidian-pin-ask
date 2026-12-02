@@ -1,4 +1,5 @@
 import { buildDocumentContext } from '../context/contextBuilder';
+import { getLocale, t } from '../i18n';
 import { ThreadStore } from '../store/threadStore';
 import { ProviderManager } from './providerManager';
 
@@ -54,11 +55,13 @@ export class QaConversationController {
       return;
     }
 
+    const locale = getLocale(settings);
     const { documentContext, docHash } = buildDocumentContext({
       rawContent,
       selectedText: thread.selectedText,
       anchor: thread.anchor,
       maxDocChars: settings.maxDocChars,
+      locale,
     });
 
     const documentChangedSinceLastTurn =
@@ -137,7 +140,9 @@ export class QaConversationController {
               assistantMsg.id,
               {
                 content: accumulated,
-                error: wasAborted ? '已停止生成。' : err.message || '生成失败',
+                error: wasAborted
+                  ? t(locale, 'errStopped')
+                  : err.message || t(locale, 'errGenerationFailed'),
                 isComplete: false,
               },
               true

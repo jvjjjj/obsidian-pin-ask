@@ -1,6 +1,6 @@
 {
   "name": "obsidian-pin-ask",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "划词 AI 答疑与行内标记小窗回看，支持 Google Antigravity CLI (agy) 与 Gemini/OpenAI 兼容 API。",
   "private": true,
   "main": "dist/main.js",

@@ -1,5 +1,6 @@
 import { ChildProcessWithoutNullStreams, execFile, spawn } from 'node:child_process';
 import { buildAgyTurnPrompt } from '../context/contextBuilder';
+import { Locale, getLocale, t } from '../i18n';
 import { PluginSettings } from '../types';
 import { createLineBuffer, parseAgyStreamLine } from './agyParser';
 import { ConnectionTestResult, LlmProvider, LlmRequest, LlmStreamCallbacks } from './types';
@@ -70,12 +71,13 @@ export class AgyCliProvider implements LlmProvider {
 
   async streamReply(req: LlmRequest, cb: LlmStreamCallbacks): Promise<void> {
     const { settings, signal } = req;
+    const locale = getLocale(settings);
 
     try {
       await this.runWithFallback(req, cb, true);
     } catch (err) {
       if (signal.aborted) {
-        cb.onError(new Error('已停止生成。'));
+        cb.onError(new Error(t(locale, 'errStopped')));
         return;
       }
       const error = err instanceof Error ? err : new Error(String(err));
@@ -83,7 +85,7 @@ export class AgyCliProvider implements LlmProvider {
       if (nodeErr && nodeErr.code === 'ENOENT') {
         cb.onError(
           new Error(
-            `未找到 agy 命令（当前配置路径："${settings.agyBinaryPath}"）。请确认已安装 Antigravity CLI，或在插件设置中指定 agy 绝对路径，或切换为 Gemini / OpenAI API 模式。`
+            t(locale, 'errAgyNotFound', { path: settings.agyBinaryPath })
           )
         );
         return;
@@ -99,12 +101,13 @@ export class AgyCliProvider implements LlmProvider {
   ): Promise<void> {
     const { thread, settings, documentTitle, documentContext, documentChangedSinceLastTurn, userPrompt, signal } = req;
 
+    const locale = getLocale(settings);
     let session = this.sessions.get(thread.id);
     const isFreshSession = !session;
     const resumeId = isFreshSession ? thread.agyConversationId : undefined;
 
     if (!session) {
-      session = await this.createSession(thread.id, settings, resumeId);
+      session = await this.createSession(thread.id, settings, locale, resumeId);
     }
 
     if (session.idleTimer !== null) {
@@ -124,7 +127,7 @@ export class AgyCliProvider implements LlmProvider {
     });
 
     try {
-      await this.sendTurn(session, promptText, settings.agyTimeoutSec, signal, cb);
+      await this.sendTurn(session, promptText, settings.agyTimeoutSec, locale, signal, cb);
       this.armIdleTimer(session);
     } catch (err) {
       this.disposeThread(thread.id);
@@ -140,6 +143,7 @@ export class AgyCliProvider implements LlmProvider {
   private async createSession(
     threadId: string,
     settings: PluginSettings,
+    locale: Locale,
     resumeConversationId?: string
   ): Promise<AgySession> {
     const binaryInput = (settings.agyBinaryPath || 'agy').trim();
@@ -209,7 +213,7 @@ export class AgyCliProvider implements LlmProvider {
           turn.resolve();
         } else {
           turn.reject(
-            new Error(event.error || `agy 返回异常状态：${event.status}`)
+            new Error(event.error || t(locale, 'errAgyAbnormalStatus', { status: event.status }))
           );
         }
       }
@@ -246,8 +250,8 @@ export class AgyCliProvider implements LlmProvider {
         turn.reject(
           new Error(
             detail
-              ? `agy 进程意外退出 (code=${code ?? 'null'}): ${detail}`
-              : `agy 进程意外退出 (code=${code ?? 'null'})`
+              ? t(locale, 'errAgyUnexpectedExitDetail', { code: code ?? 'null', detail })
+              : t(locale, 'errAgyUnexpectedExit', { code: code ?? 'null' })
           )
         );
       }
@@ -261,12 +265,13 @@ export class AgyCliProvider implements LlmProvider {
     session: AgySession,
     promptText: string,
     timeoutSec: number,
+    locale: Locale,
     signal: AbortSignal,
     cb: LlmStreamCallbacks
   ): Promise<void> {
     return new Promise((resolve, reject) => {
       if (signal.aborted) {
-        reject(new Error('已停止生成。'));
+        reject(new Error(t(locale, 'errStopped')));
         return;
       }
 
@@ -274,14 +279,16 @@ export class AgyCliProvider implements LlmProvider {
       const timeoutTimer = window.setTimeout(() => {
         if (session.pendingTurn) {
           session.pendingTurn = null;
-          reject(new Error(`agy 响应超时（超过 ${Math.round(timeoutMs / 1000)} 秒）。`));
+          reject(
+            new Error(t(locale, 'errAgyTimeout', { seconds: Math.round(timeoutMs / 1000) }))
+          );
         }
       }, timeoutMs);
 
       const onAbort = () => {
         window.clearTimeout(timeoutTimer);
         session.pendingTurn = null;
-        reject(new Error('已停止生成。'));
+        reject(new Error(t(locale, 'errStopped')));
       };
       signal.addEventListener('abort', onAbort, { once: true });
 
@@ -335,7 +342,7 @@ export class AgyCliProvider implements LlmProvider {
       session.idleTimer = null;
     }
     if (session.pendingTurn) {
-      clearTimeout(session.pendingTurn.timeoutTimer);
+      window.clearTimeout(session.pendingTurn.timeoutTimer);
       session.pendingTurn = null;
     }
     try {
@@ -353,6 +360,7 @@ export class AgyCliProvider implements LlmProvider {
   }
 
   async testConnection(settings: PluginSettings): Promise<ConnectionTestResult> {
+    const locale = getLocale(settings);
     const binaryInput = (settings.agyBinaryPath || 'agy').trim();
     const resolvedBin = await resolveWindowsBinary(binaryInput);
 
@@ -369,7 +377,7 @@ export class AgyCliProvider implements LlmProvider {
         } catch {
           // ignore
         }
-        resolve({ ok: false, message: `检测超时（${resolvedBin} --help 未在 10 秒内返回）。` });
+        resolve({ ok: false, message: t(locale, 'errAgyTestTimeout', { bin: resolvedBin }) });
       }, 10000);
 
       proc.stderr.setEncoding('utf8');
@@ -384,11 +392,11 @@ export class AgyCliProvider implements LlmProvider {
         if (err.code === 'ENOENT') {
           resolve({
             ok: false,
-            message: `未找到 agy 命令（"${binaryInput}"）。请先安装 Antigravity CLI 或填写完整可执行文件路径，也可以切换为 Gemini / OpenAI API 模式。`,
+            message: t(locale, 'errAgyTestNotFound', { bin: binaryInput }),
           });
           return;
         }
-        resolve({ ok: false, message: `检测失败：${err.message}` });
+        resolve({ ok: false, message: t(locale, 'errAgyTestFailed', { detail: err.message }) });
       });
 
       proc.on('close', (code) => {
@@ -396,11 +404,14 @@ export class AgyCliProvider implements LlmProvider {
         settled = true;
         window.clearTimeout(timer);
         if (code === 0) {
-          resolve({ ok: true, message: `检测到 agy CLI 可用（路径：${resolvedBin}）。` });
+          resolve({ ok: true, message: t(locale, 'okAgyAvailable', { bin: resolvedBin }) });
         } else {
           resolve({
             ok: false,
-            message: `agy 返回退出码 ${code ?? 'null'}${stderr.trim() ? `: ${stderr.trim()}` : ''}`,
+            message: t(locale, 'errAgyExitCode', {
+              code: code ?? 'null',
+              detail: stderr.trim() ? `: ${stderr.trim()}` : '',
+            }),
           });
         }
       });

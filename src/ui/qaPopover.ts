@@ -1,4 +1,5 @@
 import { App, Component, MarkdownRenderer, Notice, setIcon } from 'obsidian';
+import { Locale, getLocale, t } from '../i18n';
 import { QaConversationController } from '../llm/conversationController';
 import { ThreadStore } from '../store/threadStore';
 import {
@@ -159,14 +160,19 @@ export class QaPopoverManager {
     this.isPinned = true;
   }
 
+  private locale(): Locale {
+    return getLocale(this.store.getSettings());
+  }
+
   private setPinned(pinned: boolean): void {
     this.isPinned = pinned;
     if (this.pinBtnEl) {
+      const locale = this.locale();
       this.pinBtnEl.classList.toggle('is-pinned', pinned);
       this.pinBtnEl.setAttribute('aria-pressed', pinned ? 'true' : 'false');
       this.pinBtnEl.title = pinned
-        ? '已固定（点击取消固定，取消后点小窗外空白处自动关闭）'
-        : '未固定（点击固定，避免点空白处自动关闭）';
+        ? t(locale, 'popoverPinnedTitle')
+        : t(locale, 'popoverUnpinnedTitle');
     }
   }
 
@@ -179,12 +185,13 @@ export class QaPopoverManager {
 
     const thread = this.store.getThread(threadId);
     if (!hasCompletedAnswer(thread)) {
+      const locale = this.locale();
       if (this.conversationController.isStreaming(threadId)) {
         this.conversationController.abort(threadId);
       }
       this.closeInternal();
       await this.callbacks.onDeleteThread(threadId);
-      new Notice('未生成完整回答，已取消标记');
+      new Notice(t(locale, 'noticeIncompleteRemoved'));
       return;
     }
 
@@ -195,6 +202,7 @@ export class QaPopoverManager {
     const threadId = this.activeThreadId;
     if (!threadId) return;
 
+    const locale = this.locale();
     const thread = this.store.getThread(threadId);
     const shouldCancelMarker = !hasCompletedAnswer(thread);
     this.conversationController.abort(threadId);
@@ -202,7 +210,7 @@ export class QaPopoverManager {
     if (shouldCancelMarker) {
       this.closeInternal();
       await this.callbacks.onDeleteThread(threadId);
-      new Notice('已停止生成并取消标记');
+      new Notice(t(locale, 'noticeStoppedRemoved'));
       return;
     }
 
@@ -210,9 +218,11 @@ export class QaPopoverManager {
   }
 
   private renderShell(popover: HTMLElement, thread: QaThread | undefined): void {
+    const locale = this.locale();
     const header = popover.createDiv({ cls: 'agy-qa-popover-header' });
     const quoteEl = header.createDiv({ cls: 'agy-qa-popover-quote' });
-    const previewText = thread?.selectedText.replace(/\s+/g, ' ').trim() || '未找到对应划词记录';
+    const previewText =
+      thread?.selectedText.replace(/\s+/g, ' ').trim() || t(locale, 'popoverNotFound');
     quoteEl.textContent = previewText;
     quoteEl.title = thread?.selectedText ?? '';
 
@@ -226,7 +236,7 @@ export class QaPopoverManager {
       cls: 'agy-qa-popover-pin',
       attr: {
         type: 'button',
-        'aria-label': '固定小窗',
+        'aria-label': t(locale, 'popoverPinAria'),
         'aria-pressed': 'true',
       },
     });
@@ -241,7 +251,7 @@ export class QaPopoverManager {
     const closeBtn = metaWrap.createEl('button', {
       cls: 'agy-qa-popover-close',
       text: '×',
-      attr: { type: 'button', 'aria-label': '关闭' },
+      attr: { type: 'button', 'aria-label': t(locale, 'popoverCloseAria') },
     });
     closeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -257,7 +267,7 @@ export class QaPopoverManager {
 
     const stopBtn = leftActions.createEl('button', {
       cls: 'agy-qa-btn-stop agy-qa-btn-sm',
-      text: '停止生成',
+      text: t(locale, 'btnStop'),
       attr: { type: 'button' },
     });
     stopBtn.addEventListener('click', (e) => {
@@ -268,7 +278,7 @@ export class QaPopoverManager {
 
     const continueBtn = leftActions.createEl('button', {
       cls: 'mod-cta agy-qa-btn-primary',
-      text: '继续提问',
+      text: t(locale, 'btnContinue'),
       attr: { type: 'button' },
     });
     continueBtn.addEventListener('click', (e) => {
@@ -282,7 +292,7 @@ export class QaPopoverManager {
 
     const deleteBtn = footer.createEl('button', {
       cls: 'agy-qa-btn-danger',
-      text: '删除标记',
+      text: t(locale, 'btnDeletePin'),
       attr: { type: 'button' },
     });
     deleteBtn.addEventListener('click', (e) => {
@@ -302,7 +312,7 @@ export class QaPopoverManager {
 
     const resizeHandle = popover.createDiv({
       cls: 'agy-qa-popover-resize-handle',
-      attr: { title: '拖动调整大小' },
+      attr: { title: t(locale, 'popoverResizeTitle') },
     });
     this.setupResizing(popover, resizeHandle);
   }
@@ -427,12 +437,15 @@ export class QaPopoverManager {
   }
 
   private syncFooterState(isStreaming: boolean): void {
+    const locale = this.locale();
     if (this.stopBtnEl) {
       this.stopBtnEl.hidden = !isStreaming;
       this.stopBtnEl.toggleClass('agy-qa-hidden', !isStreaming);
     }
     if (this.deleteBtnEl) {
-      this.deleteBtnEl.textContent = this.deleteConfirmPending ? '确认删除？' : '删除标记';
+      this.deleteBtnEl.textContent = this.deleteConfirmPending
+        ? t(locale, 'btnConfirmDelete')
+        : t(locale, 'btnDeletePin');
       this.deleteBtnEl.classList.toggle('is-confirming', this.deleteConfirmPending);
     }
   }
@@ -443,12 +456,15 @@ export class QaPopoverManager {
     const thread = this.store.getThread(this.activeThreadId);
     const isStreaming = this.conversationController.isStreaming(this.activeThreadId);
     const settings = this.store.getSettings();
+    const locale = getLocale(settings);
 
     this.syncFooterState(isStreaming);
 
     if (this.countBadgeEl && thread) {
       const turns = countCompletedTurns(thread);
-      this.countBadgeEl.textContent = isStreaming ? '生成中…' : `${turns} 轮`;
+      this.countBadgeEl.textContent = isStreaming
+        ? t(locale, 'popoverGenerating')
+        : t(locale, 'popoverTurns', { count: turns });
     }
 
     const body = this.bodyEl;
@@ -477,7 +493,7 @@ export class QaPopoverManager {
       const savedScrollTop = body.scrollTop;
       mdEl.empty();
       if (!lastMsg.content.trim()) {
-        mdEl.createDiv({ cls: 'agy-qa-thinking', text: '正在结合全文思考…' });
+        mdEl.createDiv({ cls: 'agy-qa-thinking', text: t(locale, 'popoverThinking') });
       } else {
         void MarkdownRenderer.render(this.app, lastMsg.content, mdEl, thread.filePath, streamComp);
       }
@@ -507,12 +523,12 @@ export class QaPopoverManager {
     if (!thread) {
       body.createDiv({
         cls: 'agy-qa-popover-empty',
-        text: '该标记在本地记录中不存在，可能已被删除。',
+        text: t(locale, 'popoverMissingThread'),
       });
     } else if (thread.messages.length === 0) {
       body.createDiv({
         cls: 'agy-qa-popover-empty',
-        text: '尚无问答记录，点击下方「继续提问」在侧栏开始对话。',
+        text: t(locale, 'popoverEmptyHint'),
       });
     } else {
       for (let i = 0; i < thread.messages.length; i++) {
@@ -528,18 +544,18 @@ export class QaPopoverManager {
         const msgHeader = item.createDiv({ cls: 'agy-qa-popover-msg-header' });
         msgHeader.createDiv({
           cls: 'agy-qa-popover-role',
-          text: msg.role === 'user' ? '提问' : 'AI 解答',
+          text: msg.role === 'user' ? t(locale, 'popoverRoleUser') : t(locale, 'popoverRoleAssistant'),
         });
 
         if (msg.role === 'assistant' && msg.content.trim().length > 0) {
           const copyBtn = msgHeader.createEl('button', {
             cls: 'agy-qa-icon-btn',
-            attr: { type: 'button', title: '复制回答' },
+            attr: { type: 'button', title: t(locale, 'btnCopyAnswer') },
           });
           setIcon(copyBtn, 'copy');
           copyBtn.addEventListener('click', () => {
             void navigator.clipboard.writeText(msg.content);
-            new Notice('已复制回答内容');
+            new Notice(t(locale, 'noticeCopiedAnswer'));
           });
         }
 
@@ -553,7 +569,7 @@ export class QaPopoverManager {
           if (prevUserMsg) {
             const retryBtn = errBox.createEl('button', {
               cls: 'agy-qa-btn-retry',
-              text: '重试',
+              text: t(locale, 'btnRetry'),
               attr: { type: 'button' },
             });
             retryBtn.addEventListener('click', () => {
@@ -563,7 +579,7 @@ export class QaPopoverManager {
             });
           }
         } else if (!msg.content.trim()) {
-          mdContainer.createDiv({ cls: 'agy-qa-thinking', text: '正在结合全文思考…' });
+          mdContainer.createDiv({ cls: 'agy-qa-thinking', text: t(locale, 'popoverThinking') });
         } else {
           void MarkdownRenderer.render(this.app, msg.content, mdContainer, thread.filePath, comp);
         }

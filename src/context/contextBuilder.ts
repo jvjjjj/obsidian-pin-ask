@@ -1,3 +1,10 @@
+import {
+  Locale,
+  detectObsidianLocale,
+  getEffectiveSystemPrompt,
+  getLocale,
+  t,
+} from '../i18n';
 import { PluginSettings, QaAnchor, QaMessage } from '../types';
 import { computeQuickHash, resolveAnchorInText } from '../utils/anchorUtils';
 
@@ -7,15 +14,14 @@ export interface DocumentContextResult {
   truncated: boolean;
 }
 
-const OMIT_SEPARATOR = '\n\n[...文档较长，已省略部分上下文...]\n\n';
-
 export function buildDocumentContext(params: {
   rawContent: string;
   selectedText: string;
   anchor?: QaAnchor;
   maxDocChars: number;
+  locale?: Locale;
 }): DocumentContextResult {
-  const { rawContent, selectedText, anchor, maxDocChars } = params;
+  const { rawContent, selectedText, anchor, maxDocChars, locale } = params;
 
   const docHash = computeQuickHash(rawContent);
   const budget = Math.max(2000, maxDocChars);
@@ -72,8 +78,9 @@ export function buildDocumentContext(params: {
   }
 
   const parts = merged.map(([start, end]) => rawContent.slice(start, end));
+  const omitSeparator = t(locale ?? detectObsidianLocale(), 'contextOmitSeparator');
   return {
-    documentContext: parts.join(OMIT_SEPARATOR),
+    documentContext: parts.join(omitSeparator),
     docHash,
     truncated: merged.length > 1 || merged[0][1] - merged[0][0] < rawContent.length,
   };
@@ -85,18 +92,19 @@ export function buildSystemContextPrompt(
   documentContext: string,
   selectedText: string
 ): string {
+  const locale = getLocale(settings);
   return [
-    settings.systemPrompt.trim(),
+    getEffectiveSystemPrompt(settings),
     '',
-    `当前笔记标题：《${documentTitle}》`,
+    t(locale, 'contextDocTitle', { title: documentTitle }),
     '',
-    '=== 当前笔记完整上下文 ===',
+    t(locale, 'contextDocStart'),
     documentContext,
-    '=== 上下文结束 ===',
+    t(locale, 'contextDocEnd'),
     '',
-    '=== 用户划中的重点段落 ===',
+    t(locale, 'contextSelectionStart'),
     selectedText,
-    '=== 重点段落结束 ===',
+    t(locale, 'contextSelectionEnd'),
   ].join('\n');
 }
 
@@ -120,16 +128,17 @@ export function buildAgyTurnPrompt(params: {
     isFreshSession,
     documentChanged,
   } = params;
+  const locale = getLocale(settings);
 
   if (!isFreshSession) {
     if (documentChanged) {
       return [
-        `注意：用户更新了笔记《${documentTitle}》的内容，以下是最新全文：`,
+        t(locale, 'contextUpdatedNote', { title: documentTitle }),
         '<updated_document>',
         documentContext,
         '</updated_document>',
         '',
-        `用户继续提问：${userPrompt}`,
+        t(locale, 'contextFollowUp', { prompt: userPrompt }),
       ].join('\n');
     }
     return userPrompt;
@@ -141,14 +150,17 @@ export function buildAgyTurnPrompt(params: {
 
   const validHistory = priorMessages.filter((m) => !m.error && m.content.trim().length > 0);
   if (validHistory.length > 0) {
-    sections.push('', '=== 之前的问答历史（请在此基础上继续回答） ===');
+    sections.push('', t(locale, 'contextHistoryStart'));
     for (const msg of validHistory) {
-      const label = msg.role === 'user' ? '用户' : '助手';
+      const label =
+        msg.role === 'user'
+          ? t(locale, 'contextHistoryUser')
+          : t(locale, 'contextHistoryAssistant');
       sections.push(`[${label}]: ${msg.content}`);
     }
-    sections.push('=== 历史结束 ===');
+    sections.push(t(locale, 'contextHistoryEnd'));
   }
 
-  sections.push('', `用户当前问题：${userPrompt}`);
+  sections.push('', t(locale, 'contextCurrentQuestion', { prompt: userPrompt }));
   return sections.join('\n');
 }

@@ -6,6 +6,7 @@ import {
   Notice,
   Plugin,
 } from 'obsidian';
+import { Locale, detectObsidianLocale, getLocale, t } from '../i18n';
 import { ThreadStore } from '../store/threadStore';
 import {
   QaAnchor,
@@ -94,7 +95,8 @@ function applyThreadDecorationToElement(
   containerEl: HTMLElement,
   thread: QaThread,
   onClickBadge: BadgeClickHandler,
-  requireContextMatch: boolean
+  requireContextMatch: boolean,
+  locale: Locale
 ): boolean {
   const { fullText, slices } = collectTextNodes(containerEl);
   if (!fullText || slices.length === 0) return false;
@@ -138,7 +140,7 @@ function applyThreadDecorationToElement(
   }
 
   if (lastCreatedSpan) {
-    const badge = createBadgeButton(thread.id, countCompletedTurns(thread), onClickBadge);
+    const badge = createBadgeButton(thread.id, countCompletedTurns(thread), onClickBadge, locale);
     lastCreatedSpan.insertAdjacentElement('afterend', badge);
     return true;
   }
@@ -150,7 +152,8 @@ export function decorateElementWithThreads(
   threads: QaThread[],
   onClickBadge: BadgeClickHandler,
   skipThreadIds?: Set<string>,
-  requireContextMatch = false
+  requireContextMatch = false,
+  locale: Locale = detectObsidianLocale()
 ): void {
   if (containerEl.closest('.agy-qa-popover, .agy-qa-sidebar')) {
     return;
@@ -174,7 +177,7 @@ export function decorateElementWithThreads(
       for (const s of spans) unwrapAnchorSpan(s);
     } else {
       alreadyRendered.add(qaId);
-      updateBadgeButtonCount(badge, countCompletedTurns(thread));
+      updateBadgeButtonCount(badge, countCompletedTurns(thread), locale);
     }
   }
 
@@ -189,7 +192,8 @@ export function decorateElementWithThreads(
       containerEl,
       thread,
       onClickBadge,
-      requireContextMatch
+      requireContextMatch,
+      locale
     );
     if (applied) {
       skipThreadIds?.add(thread.id);
@@ -202,6 +206,7 @@ export function syncReadingViewDecorations(
   store: ThreadStore,
   onClickBadge: BadgeClickHandler
 ): void {
+  const locale = getLocale(store.getSettings());
   const leaves = app.workspace.getLeavesOfType('markdown');
   for (const leaf of leaves) {
     const view = leaf.view;
@@ -236,7 +241,7 @@ export function syncReadingViewDecorations(
         continue;
       }
       renderedIds.add(qaId);
-      updateBadgeButtonCount(badge, countCompletedTurns(thread));
+      updateBadgeButtonCount(badge, countCompletedTurns(thread), locale);
     }
 
     const sectionBlocks = Array.from(
@@ -282,7 +287,8 @@ export function syncReadingViewDecorations(
           bestBlock,
           thread,
           onClickBadge,
-          false
+          false,
+          locale
         );
         if (applied) {
           renderedIds.add(thread.id);
@@ -439,7 +445,8 @@ export function registerReadingViewSupport(params: {
       });
 
       if (sectionThreads.length === 0) return;
-      decorateElementWithThreads(el, sectionThreads, onClickBadge, undefined, false);
+      const locale = getLocale(store.getSettings());
+      decorateElementWithThreads(el, sectionThreads, onClickBadge, undefined, false, locale);
     }
   );
 
@@ -469,26 +476,27 @@ export function registerReadingViewSupport(params: {
     const anchorRect = captureLastSelectionRect(range, evt);
     const filePath = activeView.file.path;
 
+    const locale = getLocale(store.getSettings());
     const menu = new Menu();
     menu.addItem((item) =>
       item
-        .setTitle('复制')
+        .setTitle(t(locale, 'menuCopy'))
         .setIcon('copy')
         .onClick(() => {
           void navigator.clipboard.writeText(selectedText);
-          new Notice('已复制选中内容');
+          new Notice(t(locale, 'noticeCopiedSelection'));
         })
     );
     menu.addSeparator();
     menu.addItem((item) =>
       item
-        .setTitle('AI 立即解释')
+        .setTitle(t(locale, 'menuAiExplain'))
         .setIcon('sparkles')
         .onClick(() => onAskExplain(selectedText, filePath, anchor, anchorRect))
     );
     menu.addItem((item) =>
       item
-        .setTitle('AI 进一步提问')
+        .setTitle(t(locale, 'menuAiAsk'))
         .setIcon('message-square')
         .onClick(() => onAskQuestion(selectedText, filePath, anchor, anchorRect))
     );
