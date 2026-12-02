@@ -1,0 +1,630 @@
+import { App, Component, MarkdownRenderer, Notice, setIcon } from 'obsidian';
+import { QaConversationController } from '../llm/conversationController';
+import { ThreadStore } from '../store/threadStore';
+import {
+  PopoverBounds,
+  QaThread,
+  countCompletedTurns,
+  hasCompletedAnswer,
+  isHiddenAutoPromptMessage,
+} from '../types';
+
+export interface PopoverCallbacks {
+  onContinueInSidebar: (threadId: string) => void;
+  onDeleteThread: (threadId: string) => Promise<void>;
+}
+
+export class QaPopoverManager {
+  private activeEl: HTMLElement | null = null;
+  private activeThreadId: string | null = null;
+  private bodyEl: HTMLElement | null = null;
+  private countBadgeEl: HTMLElement | null = null;
+  private pinBtnEl: HTMLButtonElement | null = null;
+  private stopBtnEl: HTMLButtonElement | null = null;
+  private deleteBtnEl: HTMLButtonElement | null = null;
+  private renderComponent: Component | null = null;
+  private streamRenderComponent: Component | null = null;
+  private activeStreamingMsgId: string | null = null;
+  private activeStreamingMdEl: HTMLElement | null = null;
+  private renderedMsgCount = 0;
+  private outsideClickHandler: ((e: MouseEvent) => void) | null = null;
+  private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
+  private dragCleanup: (() => void) | null = null;
+  private resizeCleanup: (() => void) | null = null;
+  private unsubscribeStream: (() => void) | null = null;
+  private streamThrottleTimer: ReturnType<typeof setTimeout> | null = null;
+  private deleteConfirmPending = false;
+  private isPinned = true;
+
+  constructor(
+    private readonly app: App,
+    private readonly store: ThreadStore,
+    private readonly conversationController: QaConversationController,
+    private readonly callbacks: PopoverCallbacks
+  ) {}
+
+  open(threadId: string, anchor: HTMLElement | DOMRect): void {
+    this.closeInternal();
+
+    const thread = this.store.getThread(threadId);
+    const popover = document.createElement('div');
+    popover.className = 'agy-qa-popover';
+    popover.setAttribute('role', 'dialog');
+
+    this.activeThreadId = threadId;
+    this.activeEl = popover;
+    this.deleteConfirmPending = false;
+    this.isPinned = true;
+
+    const comp = new Component();
+    comp.load();
+    this.renderComponent = comp;
+
+    this.renderShell(popover, thread);
+    this.renderBodyAndSyncFooter();
+    document.body.appendChild(popover);
+
+    const anchorRect = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : anchor;
+    const settings = this.store.getSettings();
+    if (settings.rememberPopoverPosition && settings.savedPopoverBounds) {
+      this.applySavedBounds(popover, settings.savedPopoverBounds);
+    } else {
+      this.positionPopover(popover, anchorRect);
+    }
+
+    this.unsubscribeStream = this.conversationController.onThreadStreamUpdate((updatedId) => {
+      if (updatedId !== this.activeThreadId || this.activeEl !== popover) return;
+      if (this.conversationController.isStreaming(updatedId)) {
+        this.scheduleStreamBodyRerender();
+      } else {
+        if (this.streamThrottleTimer) {
+          clearTimeout(this.streamThrottleTimer);
+          this.streamThrottleTimer = null;
+        }
+        this.renderBodyAndSyncFooter();
+      }
+    });
+
+    setTimeout(() => {
+      if (this.activeEl !== popover) return;
+      this.outsideClickHandler = (e: MouseEvent) => {
+        if (this.isPinned) return;
+        if (!(e.target instanceof Node)) return;
+        const clickedInsideAnchor = anchor instanceof HTMLElement && anchor.contains(e.target);
+        if (!popover.contains(e.target) && !clickedInsideAnchor) {
+          void this.handleUserClose();
+        }
+      };
+      this.keydownHandler = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          void this.handleUserClose();
+        }
+      };
+      document.addEventListener('mousedown', this.outsideClickHandler, true);
+      document.addEventListener('keydown', this.keydownHandler, true);
+    }, 0);
+  }
+
+  close(): void {
+    this.closeInternal();
+  }
+
+  private closeInternal(): void {
+    if (this.dragCleanup) {
+      this.dragCleanup();
+      this.dragCleanup = null;
+    }
+    if (this.resizeCleanup) {
+      this.resizeCleanup();
+      this.resizeCleanup = null;
+    }
+    if (this.streamThrottleTimer) {
+      clearTimeout(this.streamThrottleTimer);
+      this.streamThrottleTimer = null;
+    }
+    if (this.unsubscribeStream) {
+      this.unsubscribeStream();
+      this.unsubscribeStream = null;
+    }
+    if (this.outsideClickHandler) {
+      document.removeEventListener('mousedown', this.outsideClickHandler, true);
+      this.outsideClickHandler = null;
+    }
+    if (this.keydownHandler) {
+      document.removeEventListener('keydown', this.keydownHandler, true);
+      this.keydownHandler = null;
+    }
+    if (this.streamRenderComponent) {
+      this.streamRenderComponent.unload();
+      this.streamRenderComponent = null;
+    }
+    if (this.renderComponent) {
+      this.renderComponent.unload();
+      this.renderComponent = null;
+    }
+    if (this.activeEl) {
+      this.activeEl.remove();
+      this.activeEl = null;
+    }
+    this.activeThreadId = null;
+    this.bodyEl = null;
+    this.countBadgeEl = null;
+    this.pinBtnEl = null;
+    this.stopBtnEl = null;
+    this.deleteBtnEl = null;
+    this.activeStreamingMsgId = null;
+    this.activeStreamingMdEl = null;
+    this.renderedMsgCount = 0;
+    this.deleteConfirmPending = false;
+    this.isPinned = true;
+  }
+
+  private setPinned(pinned: boolean): void {
+    this.isPinned = pinned;
+    if (this.pinBtnEl) {
+      this.pinBtnEl.classList.toggle('is-pinned', pinned);
+      this.pinBtnEl.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+      this.pinBtnEl.title = pinned
+        ? '已固定（点击取消固定，取消后点小窗外空白处自动关闭）'
+        : '未固定（点击固定，避免点空白处自动关闭）';
+    }
+  }
+
+  private async handleUserClose(): Promise<void> {
+    const threadId = this.activeThreadId;
+    if (!threadId) {
+      this.closeInternal();
+      return;
+    }
+
+    const thread = this.store.getThread(threadId);
+    if (!hasCompletedAnswer(thread)) {
+      if (this.conversationController.isStreaming(threadId)) {
+        this.conversationController.abort(threadId);
+      }
+      this.closeInternal();
+      await this.callbacks.onDeleteThread(threadId);
+      new Notice('未生成完整回答，已取消标记');
+      return;
+    }
+
+    this.closeInternal();
+  }
+
+  private async handleStopClick(): Promise<void> {
+    const threadId = this.activeThreadId;
+    if (!threadId) return;
+
+    const thread = this.store.getThread(threadId);
+    const shouldCancelMarker = !hasCompletedAnswer(thread);
+    this.conversationController.abort(threadId);
+
+    if (shouldCancelMarker) {
+      this.closeInternal();
+      await this.callbacks.onDeleteThread(threadId);
+      new Notice('已停止生成并取消标记');
+      return;
+    }
+
+    this.renderBodyAndSyncFooter();
+  }
+
+  private renderShell(popover: HTMLElement, thread: QaThread | undefined): void {
+    const header = popover.createDiv({ cls: 'agy-qa-popover-header' });
+    const quoteEl = header.createDiv({ cls: 'agy-qa-popover-quote' });
+    const previewText = thread?.selectedText.replace(/\s+/g, ' ').trim() || '未找到对应划词记录';
+    quoteEl.textContent = previewText;
+    quoteEl.title = thread?.selectedText ?? '';
+
+    const metaWrap = header.createDiv({ cls: 'agy-qa-popover-header-actions' });
+    if (thread) {
+      const countBadge = metaWrap.createSpan({ cls: 'agy-qa-popover-count' });
+      this.countBadgeEl = countBadge;
+    }
+
+    const pinBtn = metaWrap.createEl('button', {
+      cls: 'agy-qa-popover-pin',
+      attr: {
+        type: 'button',
+        'aria-label': '固定小窗',
+        'aria-pressed': 'true',
+      },
+    });
+    setIcon(pinBtn, 'pin');
+    this.pinBtnEl = pinBtn;
+    this.setPinned(true);
+    pinBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setPinned(!this.isPinned);
+    });
+
+    const closeBtn = metaWrap.createEl('button', {
+      cls: 'agy-qa-popover-close',
+      text: '×',
+      attr: { type: 'button', 'aria-label': '关闭' },
+    });
+    closeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void this.handleUserClose();
+    });
+
+    this.setupDragging(popover, header, metaWrap);
+
+    this.bodyEl = popover.createDiv({ cls: 'agy-qa-popover-body' });
+
+    const footer = popover.createDiv({ cls: 'agy-qa-popover-footer' });
+    const leftActions = footer.createDiv({ cls: 'agy-qa-popover-footer-left' });
+
+    const stopBtn = leftActions.createEl('button', {
+      cls: 'agy-qa-btn-stop agy-qa-btn-sm',
+      text: '停止生成',
+      attr: { type: 'button' },
+    });
+    stopBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void this.handleStopClick();
+    });
+    this.stopBtnEl = stopBtn;
+
+    const continueBtn = leftActions.createEl('button', {
+      cls: 'mod-cta agy-qa-btn-primary',
+      text: '继续提问',
+      attr: { type: 'button' },
+    });
+    continueBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const threadId = this.activeThreadId;
+      this.closeInternal();
+      if (threadId) {
+        this.callbacks.onContinueInSidebar(threadId);
+      }
+    });
+
+    const deleteBtn = footer.createEl('button', {
+      cls: 'agy-qa-btn-danger',
+      text: '删除标记',
+      attr: { type: 'button' },
+    });
+    deleteBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const threadId = this.activeThreadId;
+      if (!threadId) return;
+      if (!this.deleteConfirmPending) {
+        this.deleteConfirmPending = true;
+        this.syncFooterState(this.conversationController.isStreaming(threadId));
+        return;
+      }
+      deleteBtn.disabled = true;
+      this.closeInternal();
+      await this.callbacks.onDeleteThread(threadId);
+    });
+    this.deleteBtnEl = deleteBtn;
+
+    const resizeHandle = popover.createDiv({
+      cls: 'agy-qa-popover-resize-handle',
+      attr: { title: '拖动调整大小' },
+    });
+    this.setupResizing(popover, resizeHandle);
+  }
+
+  private persistCurrentBounds(popover: HTMLElement): void {
+    if (!this.store.getSettings().rememberPopoverPosition) return;
+    const r = popover.getBoundingClientRect();
+    void this.store.savePopoverBounds({
+      left: Math.round(r.left),
+      top: Math.round(r.top),
+      width: Math.round(r.width),
+      height: Math.round(r.height),
+    });
+  }
+
+  private setupDragging(
+    popover: HTMLElement,
+    header: HTMLElement,
+    actionsWrap: HTMLElement
+  ): void {
+    header.addEventListener('mousedown', (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      if (e.target instanceof Node && actionsWrap.contains(e.target)) return;
+
+      e.preventDefault();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const rect = popover.getBoundingClientRect();
+      const startLeft = rect.left;
+      const startTop = rect.top;
+      let moved = false;
+
+      const onMouseMove = (moveEvt: MouseEvent) => {
+        const dx = moveEvt.clientX - startX;
+        const dy = moveEvt.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 4) {
+          moved = true;
+          popover.classList.add('is-dragging');
+        }
+        if (!moved) return;
+
+        const margin = 8;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const w = popover.offsetWidth || 400;
+        const maxLeft = Math.max(margin, vw - w - margin);
+        const maxTop = Math.max(margin, vh - 56);
+
+        const nextLeft = Math.max(margin, Math.min(maxLeft, startLeft + dx));
+        const nextTop = Math.max(margin, Math.min(maxTop, startTop + dy));
+        popover.style.left = `${Math.round(nextLeft)}px`;
+        popover.style.top = `${Math.round(nextTop)}px`;
+      };
+
+      const cleanup = () => {
+        popover.classList.remove('is-dragging');
+        document.removeEventListener('mousemove', onMouseMove, true);
+        document.removeEventListener('mouseup', cleanup, true);
+        this.dragCleanup = null;
+        if (moved) {
+          this.persistCurrentBounds(popover);
+        }
+      };
+
+      this.dragCleanup = cleanup;
+      document.addEventListener('mousemove', onMouseMove, true);
+      document.addEventListener('mouseup', cleanup, true);
+    });
+  }
+
+  private setupResizing(popover: HTMLElement, handle: HTMLElement): void {
+    handle.addEventListener('mousedown', (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const rect = popover.getBoundingClientRect();
+      const startWidth = rect.width;
+      const startHeight = rect.height;
+      let resized = false;
+
+      const onMouseMove = (moveEvt: MouseEvent) => {
+        resized = true;
+        const dx = moveEvt.clientX - startX;
+        const dy = moveEvt.clientY - startY;
+        const maxW = Math.max(300, window.innerWidth - rect.left - 8);
+        const maxH = Math.max(220, window.innerHeight - rect.top - 8);
+        const nextW = Math.max(300, Math.min(maxW, startWidth + dx));
+        const nextH = Math.max(220, Math.min(maxH, startHeight + dy));
+        popover.style.width = `${Math.round(nextW)}px`;
+        popover.style.height = `${Math.round(nextH)}px`;
+        popover.style.maxHeight = 'none';
+      };
+
+      const cleanup = () => {
+        document.removeEventListener('mousemove', onMouseMove, true);
+        document.removeEventListener('mouseup', cleanup, true);
+        this.resizeCleanup = null;
+        if (resized) {
+          this.persistCurrentBounds(popover);
+        }
+      };
+
+      this.resizeCleanup = cleanup;
+      document.addEventListener('mousemove', onMouseMove, true);
+      document.addEventListener('mouseup', cleanup, true);
+    });
+  }
+
+  private scheduleStreamBodyRerender(): void {
+    if (this.streamThrottleTimer) return;
+    this.streamThrottleTimer = setTimeout(() => {
+      this.streamThrottleTimer = null;
+      this.renderBodyAndSyncFooter();
+    }, 80);
+  }
+
+  private syncFooterState(isStreaming: boolean): void {
+    if (this.stopBtnEl) {
+      this.stopBtnEl.hidden = !isStreaming;
+      this.stopBtnEl.style.display = isStreaming ? '' : 'none';
+    }
+    if (this.deleteBtnEl) {
+      this.deleteBtnEl.textContent = this.deleteConfirmPending ? '确认删除？' : '删除标记';
+      this.deleteBtnEl.classList.toggle('is-confirming', this.deleteConfirmPending);
+    }
+  }
+
+  private renderBodyAndSyncFooter(): void {
+    if (!this.activeThreadId || !this.bodyEl) return;
+
+    const thread = this.store.getThread(this.activeThreadId);
+    const isStreaming = this.conversationController.isStreaming(this.activeThreadId);
+    const settings = this.store.getSettings();
+
+    this.syncFooterState(isStreaming);
+
+    if (this.countBadgeEl && thread) {
+      const turns = countCompletedTurns(thread);
+      this.countBadgeEl.textContent = isStreaming ? '生成中…' : `${turns} 轮`;
+    }
+
+    const body = this.bodyEl;
+    const lastMsg = thread?.messages[thread.messages.length - 1];
+
+    // Fast in-place streaming update: never reset scrollTop or wipe outer DOM!
+    if (
+      thread &&
+      isStreaming &&
+      lastMsg &&
+      lastMsg.role === 'assistant' &&
+      !lastMsg.error &&
+      this.activeStreamingMsgId === lastMsg.id &&
+      this.activeStreamingMdEl &&
+      this.activeStreamingMdEl.isConnected &&
+      thread.messages.length === this.renderedMsgCount
+    ) {
+      if (this.streamRenderComponent) {
+        this.streamRenderComponent.unload();
+      }
+      const streamComp = new Component();
+      streamComp.load();
+      this.streamRenderComponent = streamComp;
+
+      const mdEl = this.activeStreamingMdEl;
+      const savedScrollTop = body.scrollTop;
+      mdEl.empty();
+      if (!lastMsg.content.trim()) {
+        mdEl.createDiv({ cls: 'agy-qa-thinking', text: '正在结合全文思考…' });
+      } else {
+        void MarkdownRenderer.render(this.app, lastMsg.content, mdEl, thread.filePath, streamComp);
+      }
+      body.scrollTop = savedScrollTop;
+      return;
+    }
+
+    const prevScrollTop = body.scrollTop;
+
+    if (this.streamRenderComponent) {
+      this.streamRenderComponent.unload();
+      this.streamRenderComponent = null;
+    }
+    if (this.renderComponent) {
+      this.renderComponent.unload();
+    }
+    const comp = new Component();
+    comp.load();
+    this.renderComponent = comp;
+
+    this.activeStreamingMsgId = null;
+    this.activeStreamingMdEl = null;
+    this.renderedMsgCount = thread ? thread.messages.length : 0;
+
+    body.empty();
+
+    if (!thread) {
+      body.createDiv({
+        cls: 'agy-qa-popover-empty',
+        text: '该标记在本地记录中不存在，可能已被删除。',
+      });
+    } else if (thread.messages.length === 0) {
+      body.createDiv({
+        cls: 'agy-qa-popover-empty',
+        text: '尚无问答记录，点击下方「继续提问」在侧栏开始对话。',
+      });
+    } else {
+      for (let i = 0; i < thread.messages.length; i++) {
+        const msg = thread.messages[i];
+        if (isHiddenAutoPromptMessage(msg, settings)) {
+          continue;
+        }
+
+        const item = body.createDiv({
+          cls: `agy-qa-popover-msg agy-qa-popover-msg-${msg.role}`,
+        });
+
+        const msgHeader = item.createDiv({ cls: 'agy-qa-popover-msg-header' });
+        msgHeader.createDiv({
+          cls: 'agy-qa-popover-role',
+          text: msg.role === 'user' ? '提问' : 'AI 解答',
+        });
+
+        if (msg.role === 'assistant' && msg.content.trim().length > 0) {
+          const copyBtn = msgHeader.createEl('button', {
+            cls: 'agy-qa-icon-btn',
+            attr: { type: 'button', title: '复制回答' },
+          });
+          setIcon(copyBtn, 'copy');
+          copyBtn.addEventListener('click', () => {
+            void navigator.clipboard.writeText(msg.content);
+            new Notice('已复制回答内容');
+          });
+        }
+
+        const mdContainer = item.createDiv({ cls: 'agy-qa-popover-md markdown-rendered' });
+        if (msg.error) {
+          const errBox = mdContainer.createDiv({ cls: 'agy-qa-msg-error' });
+          errBox.createDiv({ text: `⚠️ ${msg.error}` });
+          const prevUserMsg = [...thread.messages.slice(0, i)]
+            .reverse()
+            .find((m) => m.role === 'user');
+          if (prevUserMsg) {
+            const retryBtn = errBox.createEl('button', {
+              cls: 'agy-qa-btn-retry',
+              text: '重试',
+              attr: { type: 'button' },
+            });
+            retryBtn.addEventListener('click', () => {
+              void this.conversationController.submitQuestion(thread.id, prevUserMsg.content, {
+                skipAppendUser: true,
+              });
+            });
+          }
+        } else if (!msg.content.trim()) {
+          mdContainer.createDiv({ cls: 'agy-qa-thinking', text: '正在结合全文思考…' });
+        } else {
+          void MarkdownRenderer.render(this.app, msg.content, mdContainer, thread.filePath, comp);
+        }
+
+        if (isStreaming && i === thread.messages.length - 1 && msg.role === 'assistant' && !msg.error) {
+          this.activeStreamingMsgId = msg.id;
+          this.activeStreamingMdEl = mdContainer;
+        }
+      }
+    }
+
+    body.scrollTop = prevScrollTop;
+  }
+
+  private applySavedBounds(popover: HTMLElement, bounds: PopoverBounds): void {
+    const margin = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    if (typeof bounds.width === 'number' && bounds.width >= 300) {
+      const clampedW = Math.min(Math.max(300, vw - margin * 2), bounds.width);
+      popover.style.width = `${Math.round(clampedW)}px`;
+    }
+    if (typeof bounds.height === 'number' && bounds.height >= 220) {
+      const clampedH = Math.min(Math.max(220, vh - margin * 2), bounds.height);
+      popover.style.height = `${Math.round(clampedH)}px`;
+      popover.style.maxHeight = 'none';
+    }
+
+    const rect = popover.getBoundingClientRect();
+    const w = rect.width || 400;
+    const maxLeft = Math.max(margin, vw - w - margin);
+    const maxTop = Math.max(margin, vh - 56);
+
+    const left = Math.max(margin, Math.min(maxLeft, bounds.left));
+    const top = Math.max(margin, Math.min(maxTop, bounds.top));
+    popover.style.left = `${Math.round(left)}px`;
+    popover.style.top = `${Math.round(top)}px`;
+  }
+
+  private positionPopover(popover: HTMLElement, rect: DOMRect): void {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 10;
+
+    const popRect = popover.getBoundingClientRect();
+    const width = popRect.width || 400;
+    const height = popRect.height || 320;
+
+    let left = rect.left;
+    if (left + width > vw - margin) {
+      left = vw - width - margin;
+    }
+    if (left < margin) {
+      left = margin;
+    }
+
+    let top = rect.bottom + 8;
+    if (top + height > vh - margin && rect.top - height - 8 > margin) {
+      top = rect.top - height - 8;
+    } else if (top + height > vh - margin) {
+      top = Math.max(margin, vh - height - margin);
+    }
+
+    popover.style.left = `${Math.round(left)}px`;
+    popover.style.top = `${Math.round(top)}px`;
+  }
+}
