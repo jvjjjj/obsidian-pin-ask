@@ -1,4 +1,11 @@
-import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
+import {
+  App,
+  Notice,
+  Plugin,
+  PluginSettingTab,
+  Setting,
+  SettingDefinitionItem,
+} from 'obsidian';
 import {
   DEFAULT_EXPLAIN_PROMPTS,
   DEFAULT_SYSTEM_PROMPTS,
@@ -25,276 +32,347 @@ export class QaSettingTab extends PluginSettingTab {
     super(app, plugin);
   }
 
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
+  getControlValue(key: string): unknown {
     const settings = this.store.getSettings();
-    const locale = getLocale(settings);
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingLanguageName'))
-      .setDesc(t(locale, 'settingLanguageDesc'))
-      .addDropdown((drop) =>
-        drop
-          .addOption('auto', t(locale, 'langAuto'))
-          .addOption('zh', t(locale, 'langZh'))
-          .addOption('en', t(locale, 'langEn'))
-          .setValue(settings.language ?? 'auto')
-          .onChange(async (val) => {
-            await this.store.updateSettings({ language: val as LanguageSetting });
-            this.display();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingProviderName'))
-      .setDesc(t(locale, 'settingProviderDesc'))
-      .addDropdown((drop) =>
-        drop
-          .addOption('agy', t(locale, 'providerOptionAgy'))
-          .addOption('gemini', t(locale, 'providerOptionGemini'))
-          .addOption('openai', t(locale, 'providerOptionOpenai'))
-          .setValue(settings.provider)
-          .onChange(async (val) => {
-            await this.store.updateSettings({ provider: val as ProviderType });
-            this.display();
-          })
-      );
-
-    if (settings.provider === 'agy') {
-      this.renderAgySection(containerEl, locale);
-    } else if (settings.provider === 'gemini') {
-      this.renderGeminiSection(containerEl, locale);
-    } else {
-      this.renderOpenAiSection(containerEl, locale);
+    switch (key) {
+      case 'language':
+        return settings.language ?? 'auto';
+      case 'defaultExplainPrompt':
+        return getEffectiveExplainPrompt(settings);
+      case 'systemPrompt':
+        return getEffectiveSystemPrompt(settings);
+      default:
+        return (settings as unknown as Record<string, unknown>)[key];
     }
-
-    // Connection test button
-    new Setting(containerEl)
-      .setName(t(locale, 'settingConnTestName'))
-      .setDesc(t(locale, 'settingConnTestDesc'))
-      .addButton((btn) =>
-        btn
-          .setButtonText(t(locale, 'btnTestNow'))
-          .setCta()
-          .onClick(async () => {
-            const activeLocale = getLocale(this.store.getSettings());
-            btn.setDisabled(true);
-            btn.setButtonText(t(activeLocale, 'btnTesting'));
-            const res = await this.providerManager.testConnection(this.store.getSettings());
-            btn.setDisabled(false);
-            btn.setButtonText(t(activeLocale, 'btnTestNow'));
-            new Notice(res.ok ? `✅ ${res.message}` : `❌ ${res.message}`, 6000);
-          })
-      );
-
-    new Setting(containerEl).setName(t(locale, 'headingContextPrompts')).setHeading();
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingMaxDocCharsName'))
-      .setDesc(t(locale, 'settingMaxDocCharsDesc'))
-      .addText((text) =>
-        text
-          .setPlaceholder('60000')
-          .setValue(String(settings.maxDocChars))
-          .onChange(async (val) => {
-            const parsed = Number.parseInt(val, 10);
-            if (!Number.isNaN(parsed) && parsed >= 2000) {
-              await this.store.updateSettings({ maxDocChars: parsed });
-            }
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingDefaultExplainName'))
-      .setDesc(t(locale, 'settingDefaultExplainDesc'))
-      .addTextArea((area) => {
-        area.inputEl.rows = 2;
-        area.inputEl.addClass('agy-qa-settings-textarea');
-        area
-          .setPlaceholder(DEFAULT_EXPLAIN_PROMPTS[locale])
-          .setValue(getEffectiveExplainPrompt(settings))
-          .onChange(async (val) => {
-            await this.store.updateSettings({
-              defaultExplainPrompt: isBuiltInExplainPrompt(val) ? '' : val.trim(),
-            });
-          });
-      });
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingSystemPromptName'))
-      .setDesc(t(locale, 'settingSystemPromptDesc'))
-      .addTextArea((area) => {
-        area.inputEl.rows = 4;
-        area.inputEl.addClass('agy-qa-settings-textarea');
-        area
-          .setPlaceholder(DEFAULT_SYSTEM_PROMPTS[locale])
-          .setValue(getEffectiveSystemPrompt(settings))
-          .onChange(async (val) => {
-            await this.store.updateSettings({
-              systemPrompt: isBuiltInSystemPrompt(val) ? '' : val.trim(),
-            });
-          });
-      });
-
-    new Setting(containerEl).setName(t(locale, 'headingPopoverBehavior')).setHeading();
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingRememberPopoverName'))
-      .setDesc(t(locale, 'settingRememberPopoverDesc'))
-      .addToggle((toggle) =>
-        toggle
-          .setValue(settings.rememberPopoverPosition)
-          .onChange(async (val) => {
-            await this.store.updateSettings({ rememberPopoverPosition: val });
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingResetPopoverName'))
-      .setDesc(t(locale, 'settingResetPopoverDesc'))
-      .addButton((btn) =>
-        btn.setButtonText(t(locale, 'btnResetNow')).onClick(async () => {
-          await this.store.savePopoverBounds(null);
-          new Notice(t(getLocale(this.store.getSettings()), 'noticeResetPopover'));
-        })
-      );
   }
 
-  private renderAgySection(containerEl: HTMLElement, locale: Locale): void {
-    const settings = this.store.getSettings();
-    new Setting(containerEl).setName(t(locale, 'headingAgyConfig')).setHeading();
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingAgyPathName'))
-      .setDesc(t(locale, 'settingAgyPathDesc'))
-      .addText((text) =>
-        text
-          .setPlaceholder('agy')
-          .setValue(settings.agyBinaryPath)
-          .onChange(async (val) => {
-            await this.store.updateSettings({ agyBinaryPath: val.trim() || 'agy' });
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingAgyModelName'))
-      .setDesc(t(locale, 'settingAgyModelDesc'))
-      .addText((text) =>
-        text
-          .setPlaceholder(t(locale, 'settingAgyModelPlaceholder'))
-          .setValue(settings.agyModel)
-          .onChange(async (val) => {
-            await this.store.updateSettings({ agyModel: val.trim() });
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingAgyTimeoutName'))
-      .setDesc(t(locale, 'settingAgyTimeoutDesc'))
-      .addText((text) =>
-        text
-          .setPlaceholder('180')
-          .setValue(String(settings.agyTimeoutSec))
-          .onChange(async (val) => {
-            const parsed = Number.parseInt(val, 10);
-            if (!Number.isNaN(parsed) && parsed >= 15) {
-              await this.store.updateSettings({ agyTimeoutSec: parsed });
-            }
-          })
-      );
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    switch (key) {
+      case 'language':
+        await this.store.updateSettings({ language: value as LanguageSetting });
+        this.update();
+        return;
+      case 'provider':
+        await this.store.updateSettings({ provider: value as ProviderType });
+        this.refreshDomState();
+        return;
+      case 'agyBinaryPath':
+        await this.store.updateSettings({
+          agyBinaryPath: String(value ?? '').trim() || 'agy',
+        });
+        return;
+      case 'agyModel':
+        await this.store.updateSettings({
+          agyModel: String(value ?? '').trim(),
+        });
+        return;
+      case 'agyTimeoutSec': {
+        const parsed =
+          typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10);
+        if (!Number.isNaN(parsed) && parsed >= 15) {
+          await this.store.updateSettings({ agyTimeoutSec: parsed });
+        }
+        return;
+      }
+      case 'geminiApiKey':
+        await this.store.updateSettings({
+          geminiApiKey: String(value ?? '').trim(),
+        });
+        return;
+      case 'geminiModel':
+        await this.store.updateSettings({
+          geminiModel: String(value ?? '').trim() || 'gemini-2.5-flash',
+        });
+        return;
+      case 'geminiBaseUrl':
+        await this.store.updateSettings({
+          geminiBaseUrl:
+            String(value ?? '').trim() || 'https://generativelanguage.googleapis.com',
+        });
+        return;
+      case 'openaiBaseUrl':
+        await this.store.updateSettings({
+          openaiBaseUrl: String(value ?? '').trim() || 'https://api.openai.com/v1',
+        });
+        return;
+      case 'openaiApiKey':
+        await this.store.updateSettings({
+          openaiApiKey: String(value ?? '').trim(),
+        });
+        return;
+      case 'openaiModel':
+        await this.store.updateSettings({
+          openaiModel: String(value ?? '').trim() || 'gpt-4o-mini',
+        });
+        return;
+      case 'maxDocChars': {
+        const parsed =
+          typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10);
+        if (!Number.isNaN(parsed) && parsed >= 2000) {
+          await this.store.updateSettings({ maxDocChars: parsed });
+        }
+        return;
+      }
+      case 'defaultExplainPrompt': {
+        const raw = String(value ?? '');
+        await this.store.updateSettings({
+          defaultExplainPrompt: isBuiltInExplainPrompt(raw) ? '' : raw.trim(),
+        });
+        return;
+      }
+      case 'systemPrompt': {
+        const raw = String(value ?? '');
+        await this.store.updateSettings({
+          systemPrompt: isBuiltInSystemPrompt(raw) ? '' : raw.trim(),
+        });
+        return;
+      }
+      case 'rememberPopoverPosition':
+        await this.store.updateSettings({
+          rememberPopoverPosition: Boolean(value),
+        });
+        return;
+    }
   }
 
-  private renderGeminiSection(containerEl: HTMLElement, locale: Locale): void {
-    const settings = this.store.getSettings();
-    new Setting(containerEl).setName(t(locale, 'headingGeminiConfig')).setHeading();
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const locale: Locale = getLocale(this.store.getSettings());
 
-    new Setting(containerEl)
-      .setName(t(locale, 'settingGeminiKeyName'))
-      .setDesc(t(locale, 'settingGeminiKeyDesc'))
-      .addText((text) => {
-        text.inputEl.type = 'password';
-        text
-          .setPlaceholder('AIza...')
-          .setValue(settings.geminiApiKey)
-          .onChange(async (val) => {
-            await this.store.updateSettings({ geminiApiKey: val.trim() });
-          });
-      });
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingGeminiModelName'))
-      .setDesc(t(locale, 'settingGeminiModelDesc'))
-      .addText((text) =>
-        text
-          .setPlaceholder('gemini-2.5-flash')
-          .setValue(settings.geminiModel)
-          .onChange(async (val) => {
-            await this.store.updateSettings({
-              geminiModel: val.trim() || 'gemini-2.5-flash',
-            });
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingGeminiBaseUrlName'))
-      .setDesc(t(locale, 'settingGeminiBaseUrlDesc'))
-      .addText((text) =>
-        text
-          .setPlaceholder('https://generativelanguage.googleapis.com')
-          .setValue(settings.geminiBaseUrl)
-          .onChange(async (val) => {
-            await this.store.updateSettings({
-              geminiBaseUrl: val.trim() || 'https://generativelanguage.googleapis.com',
-            });
-          })
-      );
-  }
-
-  private renderOpenAiSection(containerEl: HTMLElement, locale: Locale): void {
-    const settings = this.store.getSettings();
-    new Setting(containerEl).setName(t(locale, 'headingOpenaiConfig')).setHeading();
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingOpenaiBaseUrlName'))
-      .setDesc(t(locale, 'settingOpenaiBaseUrlDesc'))
-      .addText((text) =>
-        text
-          .setPlaceholder('https://api.openai.com/v1')
-          .setValue(settings.openaiBaseUrl)
-          .onChange(async (val) => {
-            await this.store.updateSettings({
-              openaiBaseUrl: val.trim() || 'https://api.openai.com/v1',
-            });
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingOpenaiKeyName'))
-      .setDesc(t(locale, 'settingOpenaiKeyDesc'))
-      .addText((text) => {
-        text.inputEl.type = 'password';
-        text
-          .setPlaceholder('sk-...')
-          .setValue(settings.openaiApiKey)
-          .onChange(async (val) => {
-            await this.store.updateSettings({ openaiApiKey: val.trim() });
-          });
-      });
-
-    new Setting(containerEl)
-      .setName(t(locale, 'settingOpenaiModelName'))
-      .setDesc(t(locale, 'settingOpenaiModelDesc'))
-      .addText((text) =>
-        text
-          .setPlaceholder('gpt-4o-mini')
-          .setValue(settings.openaiModel)
-          .onChange(async (val) => {
-            await this.store.updateSettings({
-              openaiModel: val.trim() || 'gpt-4o-mini',
-            });
-          })
-      );
+    return [
+      {
+        name: t(locale, 'settingLanguageName'),
+        desc: t(locale, 'settingLanguageDesc'),
+        control: {
+          type: 'dropdown',
+          key: 'language',
+          defaultValue: 'auto',
+          options: {
+            auto: t(locale, 'langAuto'),
+            zh: t(locale, 'langZh'),
+            en: t(locale, 'langEn'),
+          },
+        },
+      },
+      {
+        name: t(locale, 'settingProviderName'),
+        desc: t(locale, 'settingProviderDesc'),
+        control: {
+          type: 'dropdown',
+          key: 'provider',
+          defaultValue: 'agy',
+          options: {
+            agy: t(locale, 'providerOptionAgy'),
+            gemini: t(locale, 'providerOptionGemini'),
+            openai: t(locale, 'providerOptionOpenai'),
+          },
+        },
+      },
+      {
+        type: 'group',
+        heading: t(locale, 'headingAgyConfig'),
+        visible: () => this.store.getSettings().provider === 'agy',
+        items: [
+          {
+            name: t(locale, 'settingAgyPathName'),
+            desc: t(locale, 'settingAgyPathDesc'),
+            control: {
+              type: 'text',
+              key: 'agyBinaryPath',
+              defaultValue: 'agy',
+              placeholder: 'agy',
+            },
+          },
+          {
+            name: t(locale, 'settingAgyModelName'),
+            desc: t(locale, 'settingAgyModelDesc'),
+            control: {
+              type: 'text',
+              key: 'agyModel',
+              defaultValue: '',
+              placeholder: t(locale, 'settingAgyModelPlaceholder'),
+            },
+          },
+          {
+            name: t(locale, 'settingAgyTimeoutName'),
+            desc: t(locale, 'settingAgyTimeoutDesc'),
+            control: {
+              type: 'number',
+              key: 'agyTimeoutSec',
+              defaultValue: 180,
+              min: 15,
+              placeholder: '180',
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
+        heading: t(locale, 'headingGeminiConfig'),
+        visible: () => this.store.getSettings().provider === 'gemini',
+        items: [
+          {
+            name: t(locale, 'settingGeminiKeyName'),
+            desc: t(locale, 'settingGeminiKeyDesc'),
+            render: (setting: Setting) => {
+              setting.addText((text) => {
+                text.inputEl.type = 'password';
+                text
+                  .setPlaceholder('AIza...')
+                  .setValue(this.store.getSettings().geminiApiKey)
+                  .onChange((val) => {
+                    void this.store.updateSettings({ geminiApiKey: val.trim() });
+                  });
+              });
+            },
+          },
+          {
+            name: t(locale, 'settingGeminiModelName'),
+            desc: t(locale, 'settingGeminiModelDesc'),
+            control: {
+              type: 'text',
+              key: 'geminiModel',
+              defaultValue: 'gemini-2.5-flash',
+              placeholder: 'gemini-2.5-flash',
+            },
+          },
+          {
+            name: t(locale, 'settingGeminiBaseUrlName'),
+            desc: t(locale, 'settingGeminiBaseUrlDesc'),
+            control: {
+              type: 'text',
+              key: 'geminiBaseUrl',
+              defaultValue: 'https://generativelanguage.googleapis.com',
+              placeholder: 'https://generativelanguage.googleapis.com',
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
+        heading: t(locale, 'headingOpenaiConfig'),
+        visible: () => this.store.getSettings().provider === 'openai',
+        items: [
+          {
+            name: t(locale, 'settingOpenaiBaseUrlName'),
+            desc: t(locale, 'settingOpenaiBaseUrlDesc'),
+            control: {
+              type: 'text',
+              key: 'openaiBaseUrl',
+              defaultValue: 'https://api.openai.com/v1',
+              placeholder: 'https://api.openai.com/v1',
+            },
+          },
+          {
+            name: t(locale, 'settingOpenaiKeyName'),
+            desc: t(locale, 'settingOpenaiKeyDesc'),
+            render: (setting: Setting) => {
+              setting.addText((text) => {
+                text.inputEl.type = 'password';
+                text
+                  .setPlaceholder('sk-...')
+                  .setValue(this.store.getSettings().openaiApiKey)
+                  .onChange((val) => {
+                    void this.store.updateSettings({ openaiApiKey: val.trim() });
+                  });
+              });
+            },
+          },
+          {
+            name: t(locale, 'settingOpenaiModelName'),
+            desc: t(locale, 'settingOpenaiModelDesc'),
+            control: {
+              type: 'text',
+              key: 'openaiModel',
+              defaultValue: 'gpt-4o-mini',
+              placeholder: 'gpt-4o-mini',
+            },
+          },
+        ],
+      },
+      {
+        name: t(locale, 'settingConnTestName'),
+        desc: t(locale, 'settingConnTestDesc'),
+        render: (setting: Setting) => {
+          setting.addButton((btn) =>
+            btn
+              .setButtonText(t(locale, 'btnTestNow'))
+              .setCta()
+              .onClick(async () => {
+                const activeLocale = getLocale(this.store.getSettings());
+                btn.setDisabled(true);
+                btn.setButtonText(t(activeLocale, 'btnTesting'));
+                const res = await this.providerManager.testConnection(this.store.getSettings());
+                btn.setDisabled(false);
+                btn.setButtonText(t(activeLocale, 'btnTestNow'));
+                new Notice(res.ok ? `✅ ${res.message}` : `❌ ${res.message}`, 6000);
+              })
+          );
+        },
+      },
+      {
+        type: 'group',
+        heading: t(locale, 'headingContextPrompts'),
+        items: [
+          {
+            name: t(locale, 'settingMaxDocCharsName'),
+            desc: t(locale, 'settingMaxDocCharsDesc'),
+            control: {
+              type: 'number',
+              key: 'maxDocChars',
+              defaultValue: 60000,
+              min: 2000,
+              placeholder: '60000',
+            },
+          },
+          {
+            name: t(locale, 'settingDefaultExplainName'),
+            desc: t(locale, 'settingDefaultExplainDesc'),
+            control: {
+              type: 'textarea',
+              key: 'defaultExplainPrompt',
+              rows: 2,
+              placeholder: DEFAULT_EXPLAIN_PROMPTS[locale],
+            },
+          },
+          {
+            name: t(locale, 'settingSystemPromptName'),
+            desc: t(locale, 'settingSystemPromptDesc'),
+            control: {
+              type: 'textarea',
+              key: 'systemPrompt',
+              rows: 4,
+              placeholder: DEFAULT_SYSTEM_PROMPTS[locale],
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
+        heading: t(locale, 'headingPopoverBehavior'),
+        items: [
+          {
+            name: t(locale, 'settingRememberPopoverName'),
+            desc: t(locale, 'settingRememberPopoverDesc'),
+            control: {
+              type: 'toggle',
+              key: 'rememberPopoverPosition',
+              defaultValue: true,
+            },
+          },
+          {
+            name: t(locale, 'settingResetPopoverName'),
+            desc: t(locale, 'settingResetPopoverDesc'),
+            render: (setting: Setting) => {
+              setting.addButton((btn) =>
+                btn.setButtonText(t(locale, 'btnResetNow')).onClick(async () => {
+                  await this.store.savePopoverBounds(null);
+                  new Notice(t(getLocale(this.store.getSettings()), 'noticeResetPopover'));
+                })
+              );
+            },
+          },
+        ],
+      },
+    ];
   }
 }

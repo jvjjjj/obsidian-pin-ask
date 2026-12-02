@@ -1,4 +1,4 @@
-import { moment } from 'obsidian';
+import { getLanguage, moment } from 'obsidian';
 
 export type Locale = 'zh' | 'en';
 export type LanguageSetting = 'auto' | 'zh' | 'en';
@@ -16,18 +16,20 @@ export const DEFAULT_EXPLAIN_PROMPTS: Record<Locale, string> = {
 export function detectObsidianLocale(): Locale {
   let raw = '';
   try {
-    if (typeof moment?.locale === 'function') {
-      raw = moment.locale() || '';
+    if (typeof getLanguage === 'function') {
+      raw = getLanguage() || '';
     }
   } catch {
-    // Ignore when moment is unavailable
+    // Ignore when getLanguage is unavailable
   }
 
-  if (!raw && typeof window !== 'undefined') {
+  if (!raw) {
     try {
-      raw = window.localStorage?.getItem?.('language') || '';
+      if (typeof moment?.locale === 'function') {
+        raw = moment.locale() || '';
+      }
     } catch {
-      // Ignore storage errors
+      // Ignore when moment is unavailable
     }
   }
 

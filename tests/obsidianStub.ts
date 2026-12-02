@@ -1,5 +1,9 @@
 let mockLocale = 'zh-cn';
 
+export function getLanguage(): string {
+  return mockLocale;
+}
+
 export const moment = {
   locale: () => mockLocale,
 };
