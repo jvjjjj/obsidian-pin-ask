@@ -1,37 +1,50 @@
 # Pin Ask
 
+English | [简体中文](./README.zh-CN.md)
+
 > Highlight any text in your notes to get full-note AI explanations in a draggable popover or multi-turn sidebar chat — with zero-pollution inline pins.
->
-> 划词即问、全文上下文理解、原文零污染留标：支持在任意笔记中划词弹出可拖动小窗即时解释或进入右侧栏多轮追问，并在原文留下可回看的轻量化气泡标记。
+
+---
+
+## Requirements
+
+- **Obsidian `1.13.0` or later** (Desktop only; uses Obsidian's native `getLanguage()` and declarative settings search API).
 
 ---
 
 ## Features
 
-- **Zero-Pollution External Anchors (原文零修改)**
+- **Zero-Pollution External Anchors**
   - Never modifies your `.md` files with `==...==` or HTML comments. Anchors are stored externally using W3C-style context fingerprints (`exact` + `prefix` + `suffix` + `offset` + `line`) in the plugin's `data.json`.
   - Works seamlessly across both **Live Preview** and **Reading View**, including **cross-paragraph**, heading, list, bold, and link selections.
   - Re-selecting the same text at the same location automatically reuses the existing pin instead of creating duplicate badges.
-  - Canceling or stopping an unfinished initial explanation automatically cleans up the temporary pin.
+  - Stopping or closing an unfinished initial explanation automatically cleans up the temporary pin.
 
-- **Draggable, Resizable & Pinnable Popover (`AI 立即解释`)**
-  - Right-click selected text → **AI 立即解释** opens a floating popover next to your selection and streams the answer live using the full note as context.
+- **Draggable, Resizable & Pinnable Popover (`AI explain`)**
+  - Right-click selected text → **AI explain** opens a floating popover next to your selection and streams the answer live using the full note as context (the boilerplate quick-explain prompt card is hidden automatically).
   - **Free scrolling while streaming**: read from the top or scroll up/down at any time without scroll hijacking.
   - Drag by the header, resize from the bottom-right corner, and optionally remember the popover's position and size across restarts.
   - Pinned by default so you can read and scroll your note alongside the popover; click the pin icon to unpin (auto-closes on outside click).
 
-- **Multi-Turn Sidebar Chat (`AI 进一步提问`)**
-  - Right-click selected text → **AI 进一步提问** (or click **继续提问** inside any popover) opens the right sidebar for multi-turn follow-up conversations with full current-note context.
+- **Multi-Turn Sidebar Chat (`AI ask follow-up`)**
+  - Right-click selected text → **AI ask follow-up** (or click **Ask follow-up** inside any popover) opens the right sidebar for multi-turn follow-up conversations with full current-note context.
   - Smart 3-window context truncation for long notes (`maxDocChars`, default `60,000` chars).
   - Switch between all pins in the current note or click the quote card to jump back to the exact line.
+  - **In-place Retry**: clicking **Retry** on any failed or stopped answer overwrites that card in place and automatically collapses any stacked duplicate error cards under the same question.
+
+- **Q&A Text Selection, Copy & Quoting**
+  - Freely select any text inside the popover or sidebar Q&A messages and press `Ctrl+C` (or `Cmd+C`) to copy.
+  - Drag-selecting with the **left mouse button** reveals a floating **Quote** button near your selection; clicking it attaches a removable quote preview chip above the sidebar input (switching from the popover automatically) and prepends a Markdown blockquote when you send your follow-up question.
 
 - **Three AI Backends**
   - **Google Antigravity CLI (`agy`)**: Runs headless `agy --input-format stream-json --output-format stream-json` with persistent per-thread processes and `--conversation` session resume (desktop).
   - **Google Gemini API**: Direct streaming SSE via `streamGenerateContent`.
   - **OpenAI-Compatible API**: Works with OpenAI, DeepSeek, OpenRouter, Ollama, and any `/v1/chat/completions` endpoint.
 
-- **Automatic Bilingual UI (中 / EN)**
-  - Automatically follows Obsidian's display language (Simplified Chinese or English) for menus, popovers, sidebar, settings, notices, and built-in default prompts, or can be manually overridden in **Settings → Pin Ask → Interface language**.
+- **Automatic Bilingual UI (English / 简体中文)**
+  - Automatically follows Obsidian's display language (`getLanguage()`) for menus, popovers, sidebar, settings, notices, and built-in default prompts, or can be manually overridden in **Settings → Pin Ask → Interface language**.
+
+See [CHANGELOG.md](./CHANGELOG.md) for full release notes across versions.
 
 ---
 
@@ -55,10 +68,13 @@ Once approved in the Obsidian Community Directory, search for **Pin Ask** in **S
 ## Usage
 
 1. **Configure a backend** in **Settings → Pin Ask**:
-   - **Antigravity CLI (`agy`)**: Ensure `agy` is installed and authenticated (`agy` command in `PATH`, or specify its full executable path), then click **立即检测**.
-   - **Gemini API / OpenAI-compatible API**: Select your provider, enter your API key / base URL / model name, and click **立即检测**.
-2. **Explain in place**: Select any word, sentence, or multi-paragraph passage in Live Preview or Reading View → Right-click → **AI 立即解释** (in Reading View, **复制** is integrated into the same menu to prevent overlap).
-3. **Follow up**: Click **继续提问** in the popover (or right-click → **AI 进一步提问**) to continue in the right sidebar.
+   - **Antigravity CLI (`agy`)**:
+     1. Ensure `agy` is installed (`agy` in `PATH`, or enter its full executable path in settings).
+     2. Sign in from your terminal first: run `agy` with no arguments, complete the browser sign-in prompt, then verify with `agy usage`.
+     3. Click **Test now** in plugin settings.
+   - **Gemini API / OpenAI-compatible API**: Select your provider, enter your API key / base URL / model name, and click **Test now**.
+2. **Explain in place**: Select any word, sentence, or multi-paragraph passage in Live Preview or Reading View → Right-click → **AI explain** (in Reading View, **Copy** is integrated into the same menu to prevent overlap).
+3. **Follow up & Quote**: Click **Ask follow-up** in the popover (or right-click → **AI ask follow-up**) to continue in the right sidebar, or left-drag any text inside a Q&A answer and click **Quote** to ask about a specific excerpt.
 4. **Revisit anytime**: Click the subtle inline badge (`💬 1`) next to any marked passage to reopen the saved Q&A popover.
 
 ---
@@ -77,7 +93,7 @@ Once approved in the Obsidian Community Directory, search for **Pin Ask** in **S
 ## Development
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 pnpm build
