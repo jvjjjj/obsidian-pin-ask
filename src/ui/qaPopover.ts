@@ -182,9 +182,11 @@ export class QaPopoverManager {
       const locale = this.locale();
       this.pinBtnEl.classList.toggle('is-pinned', pinned);
       this.pinBtnEl.setAttribute('aria-pressed', pinned ? 'true' : 'false');
-      this.pinBtnEl.title = pinned
-        ? t(locale, 'popoverPinnedTitle')
-        : t(locale, 'popoverUnpinnedTitle');
+      this.pinBtnEl.setAttribute(
+        'aria-label',
+        pinned ? t(locale, 'popoverPinnedTitle') : t(locale, 'popoverUnpinnedTitle')
+      );
+      this.pinBtnEl.removeAttribute('title');
     }
   }
 
@@ -356,7 +358,7 @@ export class QaPopoverManager {
 
     const resizeHandle = popover.createDiv({
       cls: 'agy-qa-popover-resize-handle',
-      attr: { title: t(locale, 'popoverResizeTitle') },
+      attr: { 'aria-label': t(locale, 'popoverResizeTitle') },
     });
     this.setupResizing(popover, resizeHandle);
   }
@@ -614,7 +616,7 @@ export class QaPopoverManager {
         if (msg.role === 'assistant' && msg.content.trim().length > 0) {
           const copyBtn = msgHeader.createEl('button', {
             cls: 'agy-qa-icon-btn',
-            attr: { type: 'button', title: t(locale, 'btnCopyAnswer') },
+            attr: { type: 'button', 'aria-label': t(locale, 'btnCopyAnswer') },
           });
           setIcon(copyBtn, 'copy');
           copyBtn.addEventListener('click', () => {

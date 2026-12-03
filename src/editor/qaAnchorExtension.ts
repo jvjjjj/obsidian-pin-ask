@@ -83,10 +83,7 @@ export function updateBadgeButtonCount(
       ? t(locale, 'badgeAriaWithCount', { count: turns })
       : t(locale, 'badgeAriaEmpty')
   );
-  btn.title =
-    turns > 0
-      ? t(locale, 'badgeTitleWithCount', { count: turns })
-      : t(locale, 'badgeTitleEmpty');
+  btn.removeAttribute('title');
 
   let iconSpan = btn.querySelector<HTMLElement>('.agy-qa-badge-icon');
   if (!iconSpan) {

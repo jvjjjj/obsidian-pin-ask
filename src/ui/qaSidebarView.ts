@@ -295,7 +295,7 @@ export class QaSidebarView extends ItemView {
 
     const quoteCard = root.createDiv({
       cls: 'agy-qa-quote-card',
-      attr: { title: t(locale, 'sidebarQuoteJumpTitle') },
+      attr: { 'aria-label': t(locale, 'sidebarQuoteJumpTitle') },
     });
     const quoteIcon = quoteCard.createSpan({ cls: 'agy-qa-quote-icon' });
     setIcon(quoteIcon, 'quote');
@@ -554,7 +554,7 @@ export class QaSidebarView extends ItemView {
     if (msg.role === 'assistant' && msg.content.trim().length > 0) {
       const copyBtn = actions.createEl('button', {
         cls: 'agy-qa-icon-btn',
-        attr: { type: 'button', title: t(locale, 'btnCopyAnswer') },
+        attr: { type: 'button', 'aria-label': t(locale, 'btnCopyAnswer') },
       });
       setIcon(copyBtn, 'copy');
       copyBtn.addEventListener('click', () => {

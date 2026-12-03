@@ -2,6 +2,11 @@
 
 All notable changes to **Pin Ask** are documented in this file.
 
+## [0.1.7] - 2026-12-03
+
+### Fixed
+- Removed duplicate native browser `title` tooltips on the inline annotation badge and UI controls, keeping only Obsidian's native dark `aria-label` tooltip.
+
 ## [0.1.6] - 2026-12-03
 
 ### Added
