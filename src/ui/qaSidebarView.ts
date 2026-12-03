@@ -17,6 +17,7 @@ import {
   hasCompletedAnswer,
   isHiddenAutoPromptMessage,
 } from '../types';
+import { attachSelectionQuoteButton, formatPromptWithQuote } from './selectionQuoteButton';
 
 export const VIEW_TYPE_QA_SIDEBAR = 'agy-qa-sidebar-view';
 
@@ -45,6 +46,10 @@ export class QaSidebarView extends ItemView {
   private messagesContainerEl: HTMLElement | null = null;
   private textareaEl: HTMLTextAreaElement | null = null;
   private sendBtnEl: HTMLButtonElement | null = null;
+  private pendingQuote: string | null = null;
+  private pendingQuoteEl: HTMLElement | null = null;
+  private pendingQuoteTextEl: HTMLElement | null = null;
+  private quoteBtnCleanup: (() => void) | null = null;
   private streamThrottleTimer: number | null = null;
   private unsubscribeStore: (() => void) | null = null;
   private unsubscribeStream: (() => void) | null = null;
@@ -120,9 +125,18 @@ export class QaSidebarView extends ItemView {
     this.disposeRenderComponent();
   }
 
-  openThread(threadId: string, options?: { focusInput?: boolean; autoAskPrompt?: string }): void {
+  openThread(
+    threadId: string,
+    options?: { focusInput?: boolean; autoAskPrompt?: string; quotedText?: string }
+  ): void {
+    const prevThreadId = this.activeThreadId;
     this.activeThreadId = threadId;
     this.deleteConfirmPending = false;
+    if (options?.quotedText !== undefined) {
+      this.pendingQuote = options.quotedText.trim() || null;
+    } else if (threadId !== prevThreadId) {
+      this.pendingQuote = null;
+    }
     this.renderView();
 
     if (options?.autoAskPrompt) {
@@ -142,6 +156,10 @@ export class QaSidebarView extends ItemView {
   }
 
   private disposeRenderComponent(): void {
+    if (this.quoteBtnCleanup) {
+      this.quoteBtnCleanup();
+      this.quoteBtnCleanup = null;
+    }
     if (this.streamRenderComponent) {
       this.streamRenderComponent.unload();
       this.streamRenderComponent = null;
@@ -152,6 +170,8 @@ export class QaSidebarView extends ItemView {
     }
     this.activeStreamingMsgId = null;
     this.activeStreamingMdEl = null;
+    this.pendingQuoteEl = null;
+    this.pendingQuoteTextEl = null;
     this.renderedMsgCount = 0;
   }
 
@@ -250,6 +270,7 @@ export class QaSidebarView extends ItemView {
     const quoteText = quoteCard.createDiv({ cls: 'agy-qa-quote-text' });
     quoteText.textContent = thread.selectedText;
     quoteCard.addEventListener('click', () => {
+      if (window.getSelection()?.toString().trim()) return;
       if (thread) {
         void jumpToAnchor(this.app, thread);
       }
@@ -258,8 +279,32 @@ export class QaSidebarView extends ItemView {
     const messagesEl = root.createDiv({ cls: 'agy-qa-messages' });
     this.messagesContainerEl = messagesEl;
     this.renderMessagesList(messagesEl, thread, comp, true);
+    this.quoteBtnCleanup = attachSelectionQuoteButton(messagesEl, {
+      getLabel: () => t(this.locale(), 'btnQuote'),
+      onQuote: (quotedText) => {
+        this.setPendingQuote(quotedText);
+        this.textareaEl?.focus();
+      },
+    });
 
     const composer = root.createDiv({ cls: 'agy-qa-composer' });
+    const pendingQuoteEl = composer.createDiv({ cls: 'agy-qa-pending-quote agy-qa-hidden' });
+    const pendingQuoteIcon = pendingQuoteEl.createSpan({ cls: 'agy-qa-pending-quote-icon' });
+    setIcon(pendingQuoteIcon, 'quote');
+    const pendingQuoteTextEl = pendingQuoteEl.createDiv({ cls: 'agy-qa-pending-quote-text' });
+    const clearQuoteBtn = pendingQuoteEl.createEl('button', {
+      cls: 'agy-qa-pending-quote-clear',
+      text: '×',
+      attr: { type: 'button', 'aria-label': t(locale, 'btnClearQuoteAria') },
+    });
+    clearQuoteBtn.addEventListener('click', () => {
+      this.setPendingQuote(null);
+      this.textareaEl?.focus();
+    });
+    this.pendingQuoteEl = pendingQuoteEl;
+    this.pendingQuoteTextEl = pendingQuoteTextEl;
+    this.syncPendingQuoteDom();
+
     const textarea = composer.createEl('textarea', {
       cls: 'agy-qa-input',
       attr: {
@@ -324,8 +369,29 @@ export class QaSidebarView extends ItemView {
     });
   }
 
+  private setPendingQuote(quote: string | null): void {
+    this.pendingQuote = quote?.trim() || null;
+    this.syncPendingQuoteDom();
+  }
+
+  private syncPendingQuoteDom(): void {
+    if (!this.pendingQuoteEl || !this.pendingQuoteTextEl) return;
+    if (!this.pendingQuote) {
+      this.pendingQuoteEl.addClass('agy-qa-hidden');
+      this.pendingQuoteTextEl.textContent = '';
+      this.pendingQuoteTextEl.title = '';
+      return;
+    }
+    this.pendingQuoteEl.removeClass('agy-qa-hidden');
+    const preview = this.pendingQuote.replace(/\s+/g, ' ').trim();
+    this.pendingQuoteTextEl.textContent = preview;
+    this.pendingQuoteTextEl.title = this.pendingQuote;
+  }
+
   private async submitFromComposer(threadId: string, prompt: string): Promise<void> {
-    const p = this.conversationController.submitQuestion(threadId, prompt);
+    const finalPrompt = formatPromptWithQuote(prompt, this.pendingQuote);
+    this.setPendingQuote(null);
+    const p = this.conversationController.submitQuestion(threadId, finalPrompt);
     window.requestAnimationFrame(() => {
       if (this.messagesContainerEl) {
         this.messagesContainerEl.scrollTop = this.messagesContainerEl.scrollHeight;
@@ -343,15 +409,18 @@ export class QaSidebarView extends ItemView {
     const isStreaming = this.conversationController.isStreaming(thread.id);
     const settings = this.store.getSettings();
     const locale = getLocale(settings);
-    const lastMsg = thread.messages[thread.messages.length - 1];
+    const streamingMsgId = this.conversationController.getStreamingMessageId(thread.id);
+    const activeStreamMsg = streamingMsgId
+      ? thread.messages.find((m) => m.id === streamingMsgId)
+      : thread.messages[thread.messages.length - 1];
 
     // Fast in-place streaming update: preserve user scroll position cleanly
     if (
       isStreaming &&
-      lastMsg &&
-      lastMsg.role === 'assistant' &&
-      !lastMsg.error &&
-      this.activeStreamingMsgId === lastMsg.id &&
+      activeStreamMsg &&
+      activeStreamMsg.role === 'assistant' &&
+      !activeStreamMsg.error &&
+      this.activeStreamingMsgId === activeStreamMsg.id &&
       this.activeStreamingMdEl &&
       this.activeStreamingMdEl.isConnected &&
       thread.messages.length === this.renderedMsgCount
@@ -366,10 +435,16 @@ export class QaSidebarView extends ItemView {
       const mdEl = this.activeStreamingMdEl;
       const savedScrollTop = container.scrollTop;
       mdEl.empty();
-      if (!lastMsg.content.trim()) {
+      if (!activeStreamMsg.content.trim()) {
         mdEl.createDiv({ cls: 'agy-qa-thinking', text: t(locale, 'popoverThinking') });
       } else {
-        void MarkdownRenderer.render(this.app, lastMsg.content, mdEl, thread.filePath, streamComp);
+        void MarkdownRenderer.render(
+          this.app,
+          activeStreamMsg.content,
+          mdEl,
+          thread.filePath,
+          streamComp
+        );
       }
       container.scrollTop = savedScrollTop;
       return;
@@ -399,9 +474,12 @@ export class QaSidebarView extends ItemView {
         continue;
       }
       const mdEl = this.renderSingleMessage(container, thread, msg, i, comp);
+      const isTargetStreamMsg = streamingMsgId
+        ? msg.id === streamingMsgId
+        : i === thread.messages.length - 1;
       if (
         isStreaming &&
-        i === thread.messages.length - 1 &&
+        isTargetStreamMsg &&
         msg.role === 'assistant' &&
         !msg.error &&
         mdEl
@@ -466,8 +544,10 @@ export class QaSidebarView extends ItemView {
           attr: { type: 'button' },
         });
         retryBtn.addEventListener('click', () => {
+          if (this.conversationController.isStreaming(thread.id)) return;
           void this.conversationController.submitQuestion(thread.id, prevUserMsg.content, {
             skipAppendUser: true,
+            replaceMessageId: msg.id,
           });
         });
       }

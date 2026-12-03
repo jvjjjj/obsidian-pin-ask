@@ -9,9 +9,10 @@ import {
   hasCompletedAnswer,
   isHiddenAutoPromptMessage,
 } from '../types';
+import { attachSelectionQuoteButton } from './selectionQuoteButton';
 
 export interface PopoverCallbacks {
-  onContinueInSidebar: (threadId: string) => void;
+  onContinueInSidebar: (threadId: string, options?: { quotedText?: string }) => void;
   onDeleteThread: (threadId: string) => Promise<void>;
 }
 
@@ -32,6 +33,7 @@ export class QaPopoverManager {
   private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
   private dragCleanup: (() => void) | null = null;
   private resizeCleanup: (() => void) | null = null;
+  private quoteBtnCleanup: (() => void) | null = null;
   private unsubscribeStream: (() => void) | null = null;
   private streamThrottleTimer: number | null = null;
   private deleteConfirmPending = false;
@@ -91,6 +93,9 @@ export class QaPopoverManager {
       this.outsideClickHandler = (e: MouseEvent) => {
         if (this.isPinned) return;
         if (!(e.target instanceof Node)) return;
+        if (e.target.instanceOf(Element) && e.target.closest('.agy-qa-selection-quote-btn')) {
+          return;
+        }
         const clickedInsideAnchor = anchor instanceof HTMLElement && anchor.contains(e.target);
         if (!popover.contains(e.target) && !clickedInsideAnchor) {
           void this.handleUserClose();
@@ -118,6 +123,10 @@ export class QaPopoverManager {
     if (this.resizeCleanup) {
       this.resizeCleanup();
       this.resizeCleanup = null;
+    }
+    if (this.quoteBtnCleanup) {
+      this.quoteBtnCleanup();
+      this.quoteBtnCleanup = null;
     }
     if (this.streamThrottleTimer !== null) {
       window.clearTimeout(this.streamThrottleTimer);
@@ -261,6 +270,16 @@ export class QaPopoverManager {
     this.setupDragging(popover, header, metaWrap);
 
     this.bodyEl = popover.createDiv({ cls: 'agy-qa-popover-body' });
+    this.quoteBtnCleanup = attachSelectionQuoteButton(this.bodyEl, {
+      getLabel: () => t(this.locale(), 'btnQuote'),
+      onQuote: (quotedText) => {
+        const threadId = this.activeThreadId;
+        this.closeInternal();
+        if (threadId) {
+          this.callbacks.onContinueInSidebar(threadId, { quotedText });
+        }
+      },
+    });
 
     const footer = popover.createDiv({ cls: 'agy-qa-popover-footer' });
     const leftActions = footer.createDiv({ cls: 'agy-qa-popover-footer-left' });
@@ -468,16 +487,22 @@ export class QaPopoverManager {
     }
 
     const body = this.bodyEl;
-    const lastMsg = thread?.messages[thread.messages.length - 1];
+    const streamingMsgId = thread
+      ? this.conversationController.getStreamingMessageId(thread.id)
+      : null;
+    const activeStreamMsg =
+      thread && streamingMsgId
+        ? thread.messages.find((m) => m.id === streamingMsgId)
+        : thread?.messages[thread.messages.length - 1];
 
     // Fast in-place streaming update: never reset scrollTop or wipe outer DOM!
     if (
       thread &&
       isStreaming &&
-      lastMsg &&
-      lastMsg.role === 'assistant' &&
-      !lastMsg.error &&
-      this.activeStreamingMsgId === lastMsg.id &&
+      activeStreamMsg &&
+      activeStreamMsg.role === 'assistant' &&
+      !activeStreamMsg.error &&
+      this.activeStreamingMsgId === activeStreamMsg.id &&
       this.activeStreamingMdEl &&
       this.activeStreamingMdEl.isConnected &&
       thread.messages.length === this.renderedMsgCount
@@ -492,10 +517,16 @@ export class QaPopoverManager {
       const mdEl = this.activeStreamingMdEl;
       const savedScrollTop = body.scrollTop;
       mdEl.empty();
-      if (!lastMsg.content.trim()) {
+      if (!activeStreamMsg.content.trim()) {
         mdEl.createDiv({ cls: 'agy-qa-thinking', text: t(locale, 'popoverThinking') });
       } else {
-        void MarkdownRenderer.render(this.app, lastMsg.content, mdEl, thread.filePath, streamComp);
+        void MarkdownRenderer.render(
+          this.app,
+          activeStreamMsg.content,
+          mdEl,
+          thread.filePath,
+          streamComp
+        );
       }
       body.scrollTop = savedScrollTop;
       return;
@@ -573,8 +604,10 @@ export class QaPopoverManager {
               attr: { type: 'button' },
             });
             retryBtn.addEventListener('click', () => {
+              if (this.conversationController.isStreaming(thread.id)) return;
               void this.conversationController.submitQuestion(thread.id, prevUserMsg.content, {
                 skipAppendUser: true,
+                replaceMessageId: msg.id,
               });
             });
           }
@@ -584,7 +617,10 @@ export class QaPopoverManager {
           void MarkdownRenderer.render(this.app, msg.content, mdContainer, thread.filePath, comp);
         }
 
-        if (isStreaming && i === thread.messages.length - 1 && msg.role === 'assistant' && !msg.error) {
+        const isTargetStreamMsg = streamingMsgId
+          ? msg.id === streamingMsgId
+          : i === thread.messages.length - 1;
+        if (isStreaming && isTargetStreamMsg && msg.role === 'assistant' && !msg.error) {
           this.activeStreamingMsgId = msg.id;
           this.activeStreamingMdEl = mdContainer;
         }

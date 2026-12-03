@@ -491,3 +491,111 @@
   align-self: flex-start;
   font-size: 12px;
 }
+
+/* Text selection inside Q&A popovers & sidebar */
+.agy-qa-popover-body,
+.agy-qa-popover-md,
+.agy-qa-messages,
+.agy-qa-msg-body,
+.agy-qa-quote-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.agy-qa-popover-msg-header,
+.agy-qa-msg-meta {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Floating selection Quote button */
+.agy-qa-selection-quote-btn {
+  position: fixed;
+  z-index: 10010;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  height: auto;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text-normal);
+  background-color: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+
+.agy-qa-selection-quote-btn:hover {
+  color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  background-color: var(--background-secondary);
+}
+
+.agy-qa-selection-quote-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.agy-qa-selection-quote-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Removable quote preview chip above sidebar input */
+.agy-qa-pending-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border-left: 3px solid var(--interactive-accent);
+  background-color: var(--background-primary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.agy-qa-pending-quote.agy-qa-hidden {
+  display: none;
+}
+
+.agy-qa-pending-quote-icon {
+  color: var(--interactive-accent);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.agy-qa-pending-quote-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.agy-qa-pending-quote-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.agy-qa-pending-quote-clear {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 4px;
+  height: auto;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.agy-qa-pending-quote-clear:hover {
+  color: var(--text-normal);
+}

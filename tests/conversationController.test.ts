@@ -4,6 +4,7 @@ import { ProviderManager } from '../src/llm/providerManager';
 import { LlmRequest, LlmStreamCallbacks } from '../src/llm/types';
 import { ThreadStore } from '../src/store/threadStore';
 import { DEFAULT_SETTINGS, PluginData, hasCompletedAnswer, isHiddenAutoPromptMessage } from '../src/types';
+import { formatPromptWithQuote } from '../src/ui/selectionQuoteButton';
 
 function createMemoryStore() {
   let saved: PluginData | null = null;
@@ -136,7 +137,7 @@ describe('QaConversationController', () => {
     expect(isHiddenAutoPromptMessage(msgs[2], DEFAULT_SETTINGS)).toBe(false);
   });
 
-  it('supports retry without duplicating user message and handles errors cleanly', async () => {
+  it('supports retry in place without duplicating user or assistant messages', async () => {
     const store = createMemoryStore();
     await store.load();
     const thread = store.createThread({
@@ -163,12 +164,70 @@ describe('QaConversationController', () => {
     );
 
     await controller.submitQuestion(thread.id, '初始问题');
-    expect(store.getThread(thread.id)?.messages).toHaveLength(2);
-    expect(store.getThread(thread.id)?.messages[1].error).toBe('网络超时');
+    const firstMsgs = store.getThread(thread.id)?.messages ?? [];
+    expect(firstMsgs).toHaveLength(2);
+    expect(firstMsgs[1].error).toBe('网络超时');
+    const failedMsgId = firstMsgs[1].id;
 
-    await controller.submitQuestion(thread.id, '初始问题', { skipAppendUser: true });
+    await controller.submitQuestion(thread.id, '初始问题', {
+      skipAppendUser: true,
+      replaceMessageId: failedMsgId,
+    });
     const messages = store.getThread(thread.id)?.messages ?? [];
-    expect(messages.filter((m) => m.role === 'user')).toHaveLength(1);
-    expect(messages[messages.length - 1].content).toBe('重试成功');
+    expect(messages).toHaveLength(2);
+    expect(messages[1].id).toBe(failedMsgId);
+    expect(messages[1].error).toBeUndefined();
+    expect(messages[1].isComplete).toBe(true);
+    expect(messages[1].content).toBe('重试成功');
+  });
+
+  it('collapses stacked duplicate failed cards when retrying via replaceMessageId', async () => {
+    const store = createMemoryStore();
+    await store.load();
+    const thread = store.createThread({
+      id: 'stack123',
+      filePath: 'notes/test.md',
+      selectedText: 'GestureSign',
+      providerUsed: 'agy',
+    });
+
+    store.appendMessage(thread.id, 'user', '你是什么模型');
+    const err1 = store.appendMessage(thread.id, 'assistant', '', 'authentication failed', false);
+    store.appendMessage(thread.id, 'assistant', '', '已停止生成。', false);
+    store.appendMessage(thread.id, 'assistant', '', '已停止生成。', false);
+    expect(store.getThread(thread.id)?.messages).toHaveLength(4);
+
+    const providerManager = new ProviderManager();
+    vi.spyOn(providerManager, 'streamReply').mockImplementation(async (_req, cb) => {
+      cb.onDelta('我是助手');
+      cb.onComplete('我是助手');
+    });
+
+    const controller = new QaConversationController(
+      store,
+      providerManager,
+      async () => '文档全文'
+    );
+
+    await controller.submitQuestion(thread.id, '你是什么模型', {
+      skipAppendUser: true,
+      replaceMessageId: err1?.id,
+    });
+
+    const messages = store.getThread(thread.id)?.messages ?? [];
+    expect(messages).toHaveLength(2);
+    expect(messages[0].content).toBe('你是什么模型');
+    expect(messages[1].id).toBe(err1?.id);
+    expect(messages[1].error).toBeUndefined();
+    expect(messages[1].isComplete).toBe(true);
+    expect(messages[1].content).toBe('我是助手');
+  });
+
+  it('formats prompts with optional quoted selections cleanly', () => {
+    expect(formatPromptWithQuote('  为什么？ ', null)).toBe('为什么？');
+    expect(formatPromptWithQuote('请解释', '单行引用')).toBe('> 单行引用\n\n请解释');
+    expect(formatPromptWithQuote('展开说说', '第一行\n第二行')).toBe(
+      '> 第一行\n> 第二行\n\n展开说说'
+    );
   });
 });

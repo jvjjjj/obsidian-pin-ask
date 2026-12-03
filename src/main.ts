@@ -53,8 +53,11 @@ export default class PinAskPlugin extends Plugin {
       this.store,
       this.conversationController,
       {
-        onContinueInSidebar: (threadId) => {
-          void this.openSidebarForThread(threadId, { focusInput: true });
+        onContinueInSidebar: (threadId, options) => {
+          void this.openSidebarForThread(threadId, {
+            focusInput: true,
+            quotedText: options?.quotedText,
+          });
         },
         onDeleteThread: (threadId) => this.deleteThreadAndAnchor(threadId),
       }
@@ -305,7 +308,7 @@ export default class PinAskPlugin extends Plugin {
 
   private async openSidebarForThread(
     threadId: string,
-    options?: { focusInput?: boolean; autoAskPrompt?: string }
+    options?: { focusInput?: boolean; autoAskPrompt?: string; quotedText?: string }
   ): Promise<void> {
     // Preserve active markdown view's scroll line so opening/expanding the sidebar never loses reading position
     const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);

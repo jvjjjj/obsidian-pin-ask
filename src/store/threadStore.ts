@@ -215,7 +215,13 @@ export class ThreadStore {
     if (!msg) return;
 
     if (patch.content !== undefined) msg.content = patch.content;
-    if (patch.error !== undefined) msg.error = patch.error;
+    if ('error' in patch) {
+      if (patch.error === undefined) {
+        delete msg.error;
+      } else {
+        msg.error = patch.error;
+      }
+    }
     if (patch.isComplete !== undefined) msg.isComplete = patch.isComplete;
     thread.updatedAt = Date.now();
 
@@ -225,6 +231,51 @@ export class ThreadStore {
     } else {
       this.scheduleSave();
     }
+  }
+
+  prepareRetryAssistantMessage(
+    threadId: string,
+    targetMessageId: string
+  ): QaMessage | null {
+    const thread = this.data.threads[threadId];
+    if (!thread) return null;
+
+    const idx = thread.messages.findIndex((m) => m.id === targetMessageId);
+    if (idx === -1) return null;
+    const targetMsg = thread.messages[idx];
+    if (targetMsg.role !== 'assistant') return null;
+
+    let spanStart = idx;
+    while (spanStart > 0 && thread.messages[spanStart - 1].role === 'assistant') {
+      spanStart--;
+    }
+    let spanEnd = idx;
+    while (
+      spanEnd < thread.messages.length - 1 &&
+      thread.messages[spanEnd + 1].role === 'assistant'
+    ) {
+      spanEnd++;
+    }
+
+    const before = thread.messages.slice(0, spanStart);
+    const span = thread.messages
+      .slice(spanStart, spanEnd + 1)
+      .filter(
+        (m) =>
+          m.id === targetMessageId || (!m.error && m.isComplete !== false)
+      );
+    const after = thread.messages.slice(spanEnd + 1);
+    thread.messages = [...before, ...span, ...after];
+
+    targetMsg.content = '';
+    delete targetMsg.error;
+    targetMsg.isComplete = false;
+    targetMsg.timestamp = Date.now();
+    thread.updatedAt = targetMsg.timestamp;
+
+    this.emitChange();
+    this.scheduleSave();
+    return targetMsg;
   }
 
   updateThreadMeta(
