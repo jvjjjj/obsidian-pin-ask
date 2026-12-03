@@ -134,6 +134,9 @@ describe('QaConversationController', () => {
     const msgs = store.getThread(thread.id)?.messages ?? [];
     expect(msgs[0].isAutoPrompt).toBe(true);
     expect(isHiddenAutoPromptMessage(msgs[0], DEFAULT_SETTINGS)).toBe(true);
+    expect(
+      isHiddenAutoPromptMessage(msgs[0], { ...DEFAULT_SETTINGS, hideAutoExplainPrompt: false })
+    ).toBe(false);
     expect(isHiddenAutoPromptMessage(msgs[2], DEFAULT_SETTINGS)).toBe(false);
   });
 

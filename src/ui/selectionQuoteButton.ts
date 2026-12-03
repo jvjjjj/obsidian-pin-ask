@@ -17,6 +17,7 @@ export function formatPromptWithQuote(question: string, quote?: string | null): 
 export interface SelectionQuoteOptions {
   getLabel: () => string;
   onQuote: (selectedText: string) => void;
+  isEnabled?: () => boolean;
 }
 
 function isNodeInsideInteractiveControl(node: Node | null): boolean {
@@ -90,6 +91,10 @@ export function attachSelectionQuoteButton(
   };
 
   const showButtonForCurrentSelection = () => {
+    if (options.isEnabled && !options.isEnabled()) {
+      hideButton();
+      return;
+    }
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
       hideButton();
@@ -149,6 +154,11 @@ export function attachSelectionQuoteButton(
   };
 
   const onContainerMouseDown = (e: MouseEvent) => {
+    if (options.isEnabled && !options.isEnabled()) {
+      leftMouseDownInside = false;
+      hideButton();
+      return;
+    }
     if (e.button !== 0) {
       leftMouseDownInside = false;
       return;

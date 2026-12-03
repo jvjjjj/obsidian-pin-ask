@@ -9,6 +9,7 @@ import {
   QaThread,
   createDefaultPluginData,
   hasCompletedAnswer,
+  isThreadPinned,
 } from '../types';
 import {
   extractAnchorSegment,
@@ -57,7 +58,7 @@ export class ThreadStore {
             suffix: '',
           },
         };
-        if (!hasCompletedAnswer(normalized)) {
+        if (!hasCompletedAnswer(normalized) || !isThreadPinned(normalized)) {
           changedOnLoad = true;
           continue;
         }
@@ -138,8 +139,8 @@ export class ThreadStore {
   }
 
   findMatchingThread(filePath: string, anchor: QaAnchor): QaThread | undefined {
-    const candidates = this.listThreadsByFile(filePath).filter((t) =>
-      isSameAnchorLocation(t.anchor, anchor)
+    const candidates = this.listThreadsByFile(filePath).filter(
+      (t) => isThreadPinned(t) && isSameAnchorLocation(t.anchor, anchor)
     );
     if (candidates.length === 0) return undefined;
     return candidates.find((t) => hasCompletedAnswer(t)) ?? candidates[candidates.length - 1];
@@ -151,6 +152,7 @@ export class ThreadStore {
     selectedText: string;
     anchor?: QaAnchor;
     providerUsed?: ProviderType;
+    pinned?: boolean;
   }): QaThread {
     const id = params.id ?? this.allocateUniqueId();
     const now = Date.now();
@@ -166,6 +168,7 @@ export class ThreadStore {
       anchor,
       createdAt: now,
       updatedAt: now,
+      pinned: params.pinned ?? true,
       providerUsed: params.providerUsed,
       messages: [],
     };
@@ -173,6 +176,16 @@ export class ThreadStore {
     this.emitChange();
     this.scheduleSave();
     return thread;
+  }
+
+  pinThread(threadId: string): boolean {
+    const thread = this.data.threads[threadId];
+    if (!thread) return false;
+    thread.pinned = true;
+    thread.updatedAt = Date.now();
+    this.emitChange();
+    void this.flushSave();
+    return true;
   }
 
   appendMessage(

@@ -127,6 +127,26 @@ export class QaSettingTab extends PluginSettingTab {
         });
         return;
       }
+      case 'autoPinAnswers':
+        await this.store.updateSettings({
+          autoPinAnswers: Boolean(value),
+        });
+        return;
+      case 'defaultPinPopover':
+        await this.store.updateSettings({
+          defaultPinPopover: Boolean(value),
+        });
+        return;
+      case 'hideAutoExplainPrompt':
+        await this.store.updateSettings({
+          hideAutoExplainPrompt: Boolean(value),
+        });
+        return;
+      case 'enableSelectionQuote':
+        await this.store.updateSettings({
+          enableSelectionQuote: Boolean(value),
+        });
+        return;
       case 'rememberPopoverPosition':
         await this.store.updateSettings({
           rememberPopoverPosition: Boolean(value),
@@ -348,8 +368,26 @@ export class QaSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
-        heading: t(locale, 'headingPopoverBehavior'),
+        heading: t(locale, 'headingInteraction'),
         items: [
+          {
+            name: t(locale, 'settingAutoPinName'),
+            desc: t(locale, 'settingAutoPinDesc'),
+            control: {
+              type: 'toggle',
+              key: 'autoPinAnswers',
+              defaultValue: false,
+            },
+          },
+          {
+            name: t(locale, 'settingDefaultPinPopoverName'),
+            desc: t(locale, 'settingDefaultPinPopoverDesc'),
+            control: {
+              type: 'toggle',
+              key: 'defaultPinPopover',
+              defaultValue: true,
+            },
+          },
           {
             name: t(locale, 'settingRememberPopoverName'),
             desc: t(locale, 'settingRememberPopoverDesc'),
@@ -369,6 +407,24 @@ export class QaSettingTab extends PluginSettingTab {
                   new Notice(t(getLocale(this.store.getSettings()), 'noticeResetPopover'));
                 })
               );
+            },
+          },
+          {
+            name: t(locale, 'settingHideAutoPromptName'),
+            desc: t(locale, 'settingHideAutoPromptDesc'),
+            control: {
+              type: 'toggle',
+              key: 'hideAutoExplainPrompt',
+              defaultValue: true,
+            },
+          },
+          {
+            name: t(locale, 'settingSelectionQuoteName'),
+            desc: t(locale, 'settingSelectionQuoteDesc'),
+            control: {
+              type: 'toggle',
+              key: 'enableSelectionQuote',
+              defaultValue: true,
             },
           },
         ],

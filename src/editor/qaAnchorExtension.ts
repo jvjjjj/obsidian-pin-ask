@@ -10,7 +10,7 @@ import {
 import { App, MarkdownView, editorInfoField, editorLivePreviewField, setIcon } from 'obsidian';
 import { Locale, detectObsidianLocale, getLocale, t } from '../i18n';
 import { ThreadStore } from '../store/threadStore';
-import { countCompletedTurns, hasCompletedAnswer } from '../types';
+import { countCompletedTurns, shouldShowThreadBadge } from '../types';
 import { resolveAnchorInText } from '../utils/anchorUtils';
 import { syncReadingViewDecorations } from './readingViewProcessor';
 
@@ -146,7 +146,7 @@ export function createQaAnchorExtension(
 
         const threads = store
           .listThreadsByFile(filePath)
-          .filter((t) => hasCompletedAnswer(t));
+          .filter((t) => shouldShowThreadBadge(t));
         if (threads.length === 0) {
           return Decoration.none;
         }

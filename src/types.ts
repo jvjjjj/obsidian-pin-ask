@@ -39,6 +39,7 @@ export interface QaThread {
   anchor: QaAnchor;
   createdAt: number;
   updatedAt: number;
+  pinned?: boolean;
   agyConversationId?: string;
   lastDocHash?: string;
   providerUsed?: ProviderType;
@@ -60,6 +61,10 @@ export interface PluginSettings {
   maxDocChars: number;
   systemPrompt: string;
   defaultExplainPrompt: string;
+  autoPinAnswers: boolean;
+  defaultPinPopover: boolean;
+  hideAutoExplainPrompt: boolean;
+  enableSelectionQuote: boolean;
   rememberPopoverPosition: boolean;
   savedPopoverBounds: PopoverBounds | null;
 }
@@ -84,6 +89,10 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   maxDocChars: 60000,
   systemPrompt: DEFAULT_SYSTEM_PROMPTS.zh,
   defaultExplainPrompt: DEFAULT_EXPLAIN_PROMPTS.zh,
+  autoPinAnswers: false,
+  defaultPinPopover: true,
+  hideAutoExplainPrompt: true,
+  enableSelectionQuote: true,
   rememberPopoverPosition: true,
   savedPopoverBounds: null,
 };
@@ -110,10 +119,19 @@ export function hasCompletedAnswer(thread: QaThread | undefined): boolean {
   return countCompletedTurns(thread) > 0;
 }
 
+export function isThreadPinned(thread: QaThread | undefined): boolean {
+  return Boolean(thread) && thread?.pinned !== false;
+}
+
+export function shouldShowThreadBadge(thread: QaThread | undefined): boolean {
+  return isThreadPinned(thread) && hasCompletedAnswer(thread);
+}
+
 export function isHiddenAutoPromptMessage(
   msg: QaMessage,
   settings: PluginSettings
 ): boolean {
+  if (settings.hideAutoExplainPrompt === false) return false;
   if (msg.role !== 'user') return false;
   if (msg.isAutoPrompt) return true;
   const trimmed = msg.content.trim();

@@ -8,6 +8,7 @@ import {
   countCompletedTurns,
   hasCompletedAnswer,
   isHiddenAutoPromptMessage,
+  isThreadPinned,
 } from '../types';
 import { attachSelectionQuoteButton } from './selectionQuoteButton';
 
@@ -23,6 +24,7 @@ export class QaPopoverManager {
   private countBadgeEl: HTMLElement | null = null;
   private pinBtnEl: HTMLButtonElement | null = null;
   private stopBtnEl: HTMLButtonElement | null = null;
+  private annotateBtnEl: HTMLButtonElement | null = null;
   private deleteBtnEl: HTMLButtonElement | null = null;
   private renderComponent: Component | null = null;
   private streamRenderComponent: Component | null = null;
@@ -58,7 +60,7 @@ export class QaPopoverManager {
     this.activeThreadId = threadId;
     this.activeEl = popover;
     this.deleteConfirmPending = false;
-    this.isPinned = true;
+    this.isPinned = this.store.getSettings().defaultPinPopover;
 
     const comp = new Component();
     comp.load();
@@ -161,6 +163,7 @@ export class QaPopoverManager {
     this.countBadgeEl = null;
     this.pinBtnEl = null;
     this.stopBtnEl = null;
+    this.annotateBtnEl = null;
     this.deleteBtnEl = null;
     this.activeStreamingMsgId = null;
     this.activeStreamingMdEl = null;
@@ -193,14 +196,18 @@ export class QaPopoverManager {
     }
 
     const thread = this.store.getThread(threadId);
-    if (!hasCompletedAnswer(thread)) {
+    const completed = hasCompletedAnswer(thread);
+    const pinned = isThreadPinned(thread);
+    if (!pinned || !completed) {
       const locale = this.locale();
       if (this.conversationController.isStreaming(threadId)) {
         this.conversationController.abort(threadId);
       }
       this.closeInternal();
       await this.callbacks.onDeleteThread(threadId);
-      new Notice(t(locale, 'noticeIncompleteRemoved'));
+      if (!completed) {
+        new Notice(t(locale, 'noticeIncompleteRemoved'));
+      }
       return;
     }
 
@@ -251,7 +258,7 @@ export class QaPopoverManager {
     });
     setIcon(pinBtn, 'pin');
     this.pinBtnEl = pinBtn;
-    this.setPinned(true);
+    this.setPinned(this.isPinned);
     pinBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.setPinned(!this.isPinned);
@@ -272,6 +279,7 @@ export class QaPopoverManager {
     this.bodyEl = popover.createDiv({ cls: 'agy-qa-popover-body' });
     this.quoteBtnCleanup = attachSelectionQuoteButton(this.bodyEl, {
       getLabel: () => t(this.locale(), 'btnQuote'),
+      isEnabled: () => this.store.getSettings().enableSelectionQuote,
       onQuote: (quotedText) => {
         const threadId = this.activeThreadId;
         this.closeInternal();
@@ -308,6 +316,23 @@ export class QaPopoverManager {
         this.callbacks.onContinueInSidebar(threadId);
       }
     });
+
+    const annotateBtn = footer.createEl('button', {
+      cls: 'agy-qa-btn-annotate',
+      text: t(locale, 'btnAnnotate'),
+      attr: { type: 'button' },
+    });
+    annotateBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const threadId = this.activeThreadId;
+      if (!threadId) return;
+      const current = this.store.getThread(threadId);
+      const completed = hasCompletedAnswer(current);
+      this.store.pinThread(threadId);
+      this.closeInternal();
+      new Notice(t(locale, completed ? 'noticeAnnotated' : 'noticeAnnotatedPending'));
+    });
+    this.annotateBtnEl = annotateBtn;
 
     const deleteBtn = footer.createEl('button', {
       cls: 'agy-qa-btn-danger',
@@ -457,11 +482,19 @@ export class QaPopoverManager {
 
   private syncFooterState(isStreaming: boolean): void {
     const locale = this.locale();
+    const thread = this.activeThreadId ? this.store.getThread(this.activeThreadId) : undefined;
+    const pinned = isThreadPinned(thread);
     if (this.stopBtnEl) {
       this.stopBtnEl.hidden = !isStreaming;
       this.stopBtnEl.toggleClass('agy-qa-hidden', !isStreaming);
     }
+    if (this.annotateBtnEl) {
+      this.annotateBtnEl.hidden = pinned;
+      this.annotateBtnEl.toggleClass('agy-qa-hidden', pinned);
+    }
     if (this.deleteBtnEl) {
+      this.deleteBtnEl.hidden = !pinned;
+      this.deleteBtnEl.toggleClass('agy-qa-hidden', !pinned);
       this.deleteBtnEl.textContent = this.deleteConfirmPending
         ? t(locale, 'btnConfirmDelete')
         : t(locale, 'btnDeletePin');

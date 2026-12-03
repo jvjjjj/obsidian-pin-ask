@@ -234,6 +234,7 @@ export default class PinAskPlugin extends Plugin {
         selectedText,
         anchor,
         providerUsed: this.store.getSettings().provider,
+        pinned: this.store.getSettings().autoPinAnswers,
       });
 
     if (autoExplain) {
@@ -284,6 +285,7 @@ export default class PinAskPlugin extends Plugin {
         selectedText,
         anchor: enrichedAnchor,
         providerUsed: this.store.getSettings().provider,
+        pinned: this.store.getSettings().autoPinAnswers,
       });
 
     syncReadingViewDecorations(this.app, this.store, this.handleBadgeClick);

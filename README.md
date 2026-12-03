@@ -14,11 +14,11 @@ English | [简体中文](./README.zh-CN.md)
 
 ## Features
 
-- **Zero-Pollution External Anchors**
+- **Zero-Pollution External Anchors & Opt-In Pinning**
   - Never modifies your `.md` files with `==...==` or HTML comments. Anchors are stored externally using W3C-style context fingerprints (`exact` + `prefix` + `suffix` + `offset` + `line`) in the plugin's `data.json`.
   - Works seamlessly across both **Live Preview** and **Reading View**, including **cross-paragraph**, heading, list, bold, and link selections.
-  - Re-selecting the same text at the same location automatically reuses the existing pin instead of creating duplicate badges.
-  - Stopping or closing an unfinished initial explanation automatically cleans up the temporary pin.
+  - **Clean by default**: Closing a quick explanation or sidebar Q&A leaves **no** inline badge on your note unless you click **Annotate** (clicking **Annotate** in the popover saves the pin and closes the popover; in the sidebar it saves the pin and keeps the chat open). Prefer auto-pinning? Enable **Automatically pin answers to note** in settings.
+  - Re-selecting the same text at a pinned location automatically reuses the existing pin instead of creating duplicate badges.
 
 - **Draggable, Resizable & Pinnable Popover (`AI explain`)**
   - Right-click selected text → **AI explain** opens a floating popover next to your selection and streams the answer live using the full note as context (the boilerplate quick-explain prompt card is hidden automatically).
@@ -43,6 +43,9 @@ English | [简体中文](./README.zh-CN.md)
 
 - **Automatic Bilingual UI (English / 简体中文)**
   - Automatically follows Obsidian's display language (`getLanguage()`) for menus, popovers, sidebar, settings, notices, and built-in default prompts, or can be manually overridden in **Settings → Pin Ask → Interface language**.
+
+- **Customizable Interaction & Behavior Settings**
+  - Under **Settings → Pin Ask → Interaction & behavior**, customize **Automatically pin answers to note**, **Pin popover by default**, **Remember popover position and size** (with **Reset now**), **Hide quick-explain prompt card**, and **Show floating Quote button on selection**.
 
 See [CHANGELOG.md](./CHANGELOG.md) for full release notes across versions.
 

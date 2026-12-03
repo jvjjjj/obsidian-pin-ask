@@ -16,6 +16,7 @@ import {
   QaThread,
   hasCompletedAnswer,
   isHiddenAutoPromptMessage,
+  isThreadPinned,
 } from '../types';
 import { attachSelectionQuoteButton, formatPromptWithQuote } from './selectionQuoteButton';
 
@@ -110,6 +111,7 @@ export class QaSidebarView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.discardUnpinnedThread(this.activeThreadId);
     if (this.unsubscribeStore) {
       this.unsubscribeStore();
       this.unsubscribeStore = null;
@@ -125,11 +127,24 @@ export class QaSidebarView extends ItemView {
     this.disposeRenderComponent();
   }
 
+  private discardUnpinnedThread(threadId: string | null): void {
+    if (!threadId) return;
+    const thread = this.store.getThread(threadId);
+    if (!thread || isThreadPinned(thread)) return;
+    if (this.conversationController.isStreaming(threadId)) {
+      this.conversationController.abort(threadId);
+    }
+    void this.callbacks.onDeleteThread(threadId);
+  }
+
   openThread(
     threadId: string,
     options?: { focusInput?: boolean; autoAskPrompt?: string; quotedText?: string }
   ): void {
     const prevThreadId = this.activeThreadId;
+    if (prevThreadId && prevThreadId !== threadId) {
+      this.discardUnpinnedThread(prevThreadId);
+    }
     this.activeThreadId = threadId;
     this.deleteConfirmPending = false;
     if (options?.quotedText !== undefined) {
@@ -187,7 +202,7 @@ export class QaSidebarView extends ItemView {
 
     let thread = this.activeThreadId ? this.store.getThread(this.activeThreadId) : undefined;
     if (!thread) {
-      const all = this.store.listAllThreads();
+      const all = this.store.listAllThreads().filter((t) => isThreadPinned(t));
       thread = all[0];
       this.activeThreadId = thread?.id ?? null;
     }
@@ -210,7 +225,9 @@ export class QaSidebarView extends ItemView {
     });
 
     if (thread) {
-      const fileThreads = this.store.listThreadsByFile(thread.filePath);
+      const fileThreads = this.store
+        .listThreadsByFile(thread.filePath)
+        .filter((t) => isThreadPinned(t) || t.id === thread.id);
       const controlsRow = header.createDiv({ cls: 'agy-qa-sidebar-controls' });
 
       const selectEl = controlsRow.createEl('select', { cls: 'agy-qa-thread-select' });
@@ -227,30 +244,45 @@ export class QaSidebarView extends ItemView {
         this.openThread(selectEl.value, { focusInput: true });
       });
 
-      const delBtn = controlsRow.createEl('button', {
-        cls: 'agy-qa-btn-danger agy-qa-btn-sm',
-        text: this.deleteConfirmPending
-          ? t(locale, 'btnConfirmDelete')
-          : t(locale, 'btnDeletePin'),
-        attr: { type: 'button' },
-      });
-      if (this.deleteConfirmPending) {
-        delBtn.addClass('is-confirming');
-      }
-      delBtn.addEventListener('click', () => {
-        if (!this.deleteConfirmPending) {
-          this.deleteConfirmPending = true;
+      if (!isThreadPinned(thread)) {
+        const annotateBtn = controlsRow.createEl('button', {
+          cls: 'agy-qa-btn-annotate agy-qa-btn-sm',
+          text: t(locale, 'btnAnnotate'),
+          attr: { type: 'button' },
+        });
+        annotateBtn.addEventListener('click', () => {
+          if (!thread) return;
+          const completed = hasCompletedAnswer(thread);
+          this.store.pinThread(thread.id);
+          new Notice(t(this.locale(), completed ? 'noticeAnnotated' : 'noticeAnnotatedPending'));
           this.renderView();
-          return;
+        });
+      } else {
+        const delBtn = controlsRow.createEl('button', {
+          cls: 'agy-qa-btn-danger agy-qa-btn-sm',
+          text: this.deleteConfirmPending
+            ? t(locale, 'btnConfirmDelete')
+            : t(locale, 'btnDeletePin'),
+          attr: { type: 'button' },
+        });
+        if (this.deleteConfirmPending) {
+          delBtn.addClass('is-confirming');
         }
-        if (thread) {
-          void this.callbacks.onDeleteThread(thread.id).then(() => {
-            this.activeThreadId = null;
-            this.deleteConfirmPending = false;
+        delBtn.addEventListener('click', () => {
+          if (!this.deleteConfirmPending) {
+            this.deleteConfirmPending = true;
             this.renderView();
-          });
-        }
-      });
+            return;
+          }
+          if (thread) {
+            void this.callbacks.onDeleteThread(thread.id).then(() => {
+              this.activeThreadId = null;
+              this.deleteConfirmPending = false;
+              this.renderView();
+            });
+          }
+        });
+      }
     }
 
     if (!thread) {
@@ -281,6 +313,7 @@ export class QaSidebarView extends ItemView {
     this.renderMessagesList(messagesEl, thread, comp, true);
     this.quoteBtnCleanup = attachSelectionQuoteButton(messagesEl, {
       getLabel: () => t(this.locale(), 'btnQuote'),
+      isEnabled: () => this.store.getSettings().enableSelectionQuote,
       onQuote: (quotedText) => {
         this.setPendingQuote(quotedText);
         this.textareaEl?.focus();

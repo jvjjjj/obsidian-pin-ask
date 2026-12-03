@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ThreadStore } from '../src/store/threadStore';
-import { DEFAULT_SETTINGS, PluginData } from '../src/types';
+import {
+  DEFAULT_SETTINGS,
+  PluginData,
+  isThreadPinned,
+  shouldShowThreadBadge,
+} from '../src/types';
 
 function createMemoryAdapter(initial: unknown = null) {
   let saved: PluginData | null = null;
@@ -155,5 +160,49 @@ describe('ThreadStore', () => {
 
     await store.savePopoverBounds(null);
     expect(store.getSettings().savedPopoverBounds).toBeNull();
+  });
+
+  it('keeps unpinned threads off the note, promotes via pinThread, and prunes unpinned threads on load', async () => {
+    const { adapter } = createMemoryAdapter();
+    const store = new ThreadStore(adapter, 5);
+    await store.load();
+
+    const temp = store.createThread({
+      id: 'temp1234',
+      filePath: 'doc.md',
+      selectedText: 'QEMU',
+      anchor: { exact: 'QEMU', prefix: '在 ', suffix: ' 里' },
+      pinned: false,
+    });
+    store.appendMessage(temp.id, 'user', '解释');
+    const ans = store.appendMessage(temp.id, 'assistant', '解释内容', undefined, true);
+    expect(ans).not.toBeNull();
+
+    expect(isThreadPinned(store.getThread(temp.id))).toBe(false);
+    expect(shouldShowThreadBadge(store.getThread(temp.id))).toBe(false);
+    expect(store.findMatchingThread('doc.md', { exact: 'QEMU', prefix: '在 ', suffix: ' 里' })).toBeUndefined();
+
+    expect(store.pinThread(temp.id)).toBe(true);
+    expect(isThreadPinned(store.getThread(temp.id))).toBe(true);
+    expect(shouldShowThreadBadge(store.getThread(temp.id))).toBe(true);
+    expect(store.findMatchingThread('doc.md', { exact: 'QEMU', prefix: '在 ', suffix: ' 里' })?.id).toBe(
+      temp.id
+    );
+
+    const ephemeral = store.createThread({
+      id: 'ephem999',
+      filePath: 'doc.md',
+      selectedText: 'BusyBox',
+      anchor: { exact: 'BusyBox', prefix: '把 ', suffix: ' 打包' },
+      pinned: false,
+    });
+    store.appendMessage(ephemeral.id, 'user', '解释');
+    store.appendMessage(ephemeral.id, 'assistant', '临时解释', undefined, true);
+    await store.flushSave();
+
+    const reloaded = new ThreadStore(adapter, 5);
+    await reloaded.load();
+    expect(reloaded.getThread(temp.id)).toBeDefined();
+    expect(reloaded.getThread(ephemeral.id)).toBeUndefined();
   });
 });

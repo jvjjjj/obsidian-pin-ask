@@ -134,6 +134,9 @@ const ZH_TRANSLATIONS = {
   btnContinue: '继续提问',
   btnDeletePin: '删除标记',
   btnConfirmDelete: '确认删除？',
+  btnAnnotate: '注释',
+  noticeAnnotated: '已在原文添加注释标记',
+  noticeAnnotatedPending: '已添加注释，回答完成后将显示标记',
   noticeStoppedRemoved: '已停止生成并取消标记',
   noticeIncompleteRemoved: '未生成完整回答，已取消标记',
 
@@ -173,6 +176,19 @@ const ZH_TRANSLATIONS = {
   settingSystemPromptName: '系统提示词 (System Prompt)',
   settingSystemPromptDesc: '指导模型答疑风格与只读约束。',
   headingPopoverBehavior: '小窗交互',
+  headingInteraction: '交互与自定义',
+  settingAutoPinName: '自动在原文留下注释标记',
+  settingAutoPinDesc:
+    '关闭时（默认），划词提问关闭后不在原文留标，需点击「注释」手动留标；开启后回答完成自动留标。',
+  settingDefaultPinPopoverName: '打开小窗时默认固定',
+  settingDefaultPinPopoverDesc:
+    '开启后打开小窗默认处于固定状态；关闭后默认不固定，点击小窗外空白处自动关闭。',
+  settingHideAutoPromptName: '隐藏「立即解释」模板提问',
+  settingHideAutoPromptDesc:
+    '开启后在小窗和侧栏中隐藏自动发送的默认解释模板提问，只显示 AI 解答。',
+  settingSelectionQuoteName: '问答区左键框选浮出「引用」按钮',
+  settingSelectionQuoteDesc:
+    '开启后在问答内容中左键框选文字会浮出「引用」按钮；关闭后仍支持自由框选与 Ctrl+C 复制。',
   settingRememberPopoverName: '记忆小窗位置与大小',
   settingRememberPopoverDesc: '开启后，拖动或缩放小窗会自动记住位置与尺寸，下次打开直接出现在上次的位置。',
   settingResetPopoverName: '重置小窗位置',
@@ -283,6 +299,9 @@ const EN_TRANSLATIONS: Record<TranslationKey, string> = {
   btnContinue: 'Ask follow-up',
   btnDeletePin: 'Delete pin',
   btnConfirmDelete: 'Confirm delete?',
+  btnAnnotate: 'Annotate',
+  noticeAnnotated: 'Annotation pinned to note',
+  noticeAnnotatedPending: 'Annotation saved; badge will appear once complete',
   noticeStoppedRemoved: 'Stopped and removed pin',
   noticeIncompleteRemoved: 'Incomplete answer; pin removed',
 
@@ -324,6 +343,19 @@ const EN_TRANSLATIONS: Record<TranslationKey, string> = {
   settingSystemPromptName: 'System prompt',
   settingSystemPromptDesc: 'Guides answering style and read-only behavior.',
   headingPopoverBehavior: 'Popover behavior',
+  headingInteraction: 'Interaction & behavior',
+  settingAutoPinName: 'Automatically pin answers to note',
+  settingAutoPinDesc:
+    'When off (default), closing a Q&A leaves no pin unless you click "Annotate". When on, completed answers pin automatically.',
+  settingDefaultPinPopoverName: 'Pin popover by default',
+  settingDefaultPinPopoverDesc:
+    'Keep newly opened popovers pinned by default. When off, clicking outside closes the popover automatically.',
+  settingHideAutoPromptName: 'Hide quick-explain prompt card',
+  settingHideAutoPromptDesc:
+    'Hide the auto-sent quick-explain prompt card in the popover and sidebar, showing only the AI answer.',
+  settingSelectionQuoteName: 'Show floating Quote button on selection',
+  settingSelectionQuoteDesc:
+    'Show a floating Quote button when drag-selecting text in Q&A windows. Turning this off still allows selecting and copying with Ctrl+C.',
   settingRememberPopoverName: 'Remember popover position and size',
   settingRememberPopoverDesc:
     'Save position and dimensions after dragging or resizing so the popover reopens in the same place.',

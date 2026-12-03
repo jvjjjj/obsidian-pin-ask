@@ -2,6 +2,16 @@
 
 All notable changes to **Pin Ask** are documented in this file.
 
+## [0.1.6] - 2026-12-03
+
+### Added
+- **Manual annotation pinning by default & `Annotate` (`注释`) button**: Quick explanations and sidebar Q&A sessions no longer leave inline badges on your note by default. Click **Annotate** (`注释`) in the popover (which saves the pin and closes the popover) or in the sidebar (which saves the pin and switches the button to **Delete pin** / `删除标记`). Closing, switching away, or restarting discards unpinned temporary threads automatically.
+- **Customizable interaction settings**: Added toggles under **Interaction & behavior** (`交互与自定义`) in **Settings → Pin Ask** for:
+  - **Automatically pin answers to note** (`自动在原文留下注释标记`, default `false`)
+  - **Pin popover by default** (`打开小窗时默认固定`, default `true`)
+  - **Hide quick-explain prompt card** (`隐藏「立即解释」模板提问`, default `true`)
+  - **Show floating Quote button on selection** (`问答区左键框选浮出「引用」按钮`, default `true`)
+
 ## [0.1.5] - 2026-12-03
 
 ### Added

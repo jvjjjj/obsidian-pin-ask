@@ -12,7 +12,7 @@ import {
   QaAnchor,
   QaThread,
   countCompletedTurns,
-  hasCompletedAnswer,
+  shouldShowThreadBadge,
 } from '../types';
 import {
   computeQuickHash,
@@ -158,7 +158,7 @@ export function decorateElementWithThreads(
   if (containerEl.closest('.agy-qa-popover, .agy-qa-sidebar')) {
     return;
   }
-  const validThreads = threads.filter((t) => hasCompletedAnswer(t));
+  const validThreads = threads.filter((t) => shouldShowThreadBadge(t));
   const threadMap = new Map(validThreads.map((t) => [t.id, t]));
 
   const existingBadges = Array.from(
@@ -217,7 +217,7 @@ export function syncReadingViewDecorations(
     const previewContainer = view.previewMode.containerEl;
     const validThreads = store
       .listThreadsByFile(view.file.path)
-      .filter((t) => hasCompletedAnswer(t));
+      .filter((t) => shouldShowThreadBadge(t));
     const threadMap = new Map(validThreads.map((t) => [t.id, t]));
 
     // 1. Clean up orphaned or duplicate badges across the entire preview container
@@ -430,7 +430,7 @@ export function registerReadingViewSupport(params: {
 
       const validThreads = store
         .listThreadsByFile(ctx.sourcePath)
-        .filter((t) => hasCompletedAnswer(t));
+        .filter((t) => shouldShowThreadBadge(t));
       if (validThreads.length === 0) return;
 
       const lineMap = getTargetLinesForSection(ctx.sourcePath, sectionInfo.text, validThreads);
