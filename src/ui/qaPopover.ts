@@ -9,6 +9,7 @@ import {
   hasCompletedAnswer,
   isHiddenAutoPromptMessage,
   isThreadPinned,
+  resolveInitialPopoverPinned,
 } from '../types';
 import { attachSelectionQuoteButton } from './selectionQuoteButton';
 
@@ -60,7 +61,7 @@ export class QaPopoverManager {
     this.activeThreadId = threadId;
     this.activeEl = popover;
     this.deleteConfirmPending = false;
-    this.isPinned = this.store.getSettings().defaultPinPopover;
+    this.isPinned = resolveInitialPopoverPinned(this.store.getSettings());
 
     const comp = new Component();
     comp.load();
@@ -263,7 +264,9 @@ export class QaPopoverManager {
     this.setPinned(this.isPinned);
     pinBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.setPinned(!this.isPinned);
+      const nextPinned = !this.isPinned;
+      this.setPinned(nextPinned);
+      void this.store.saveLastPopoverPinned(nextPinned);
     });
 
     const closeBtn = metaWrap.createEl('button', {

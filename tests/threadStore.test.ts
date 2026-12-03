@@ -4,6 +4,7 @@ import {
   DEFAULT_SETTINGS,
   PluginData,
   isThreadPinned,
+  resolveInitialPopoverPinned,
   shouldShowThreadBadge,
 } from '../src/types';
 
@@ -204,5 +205,42 @@ describe('ThreadStore', () => {
     await reloaded.load();
     expect(reloaded.getThread(temp.id)).toBeDefined();
     expect(reloaded.getThread(ephemeral.id)).toBeUndefined();
+  });
+
+  it('remembers last popover pin state, resolves pin modes, and migrates legacy defaultPinPopover', async () => {
+    expect(
+      resolveInitialPopoverPinned({ popoverPinMode: 'remember', lastPopoverPinned: false })
+    ).toBe(false);
+    expect(
+      resolveInitialPopoverPinned({ popoverPinMode: 'remember', lastPopoverPinned: true })
+    ).toBe(true);
+    expect(
+      resolveInitialPopoverPinned({ popoverPinMode: 'pinned', lastPopoverPinned: false })
+    ).toBe(true);
+    expect(
+      resolveInitialPopoverPinned({ popoverPinMode: 'unpinned', lastPopoverPinned: true })
+    ).toBe(false);
+
+    const { adapter } = createMemoryAdapter({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        defaultPinPopover: false,
+        popoverPinMode: undefined,
+      },
+      threads: {},
+    });
+    const store = new ThreadStore(adapter, 5);
+    await store.load();
+    expect(store.getSettings().popoverPinMode).toBe('unpinned');
+    expect(store.getSettings().lastPopoverPinned).toBe(false);
+
+    let changeCount = 0;
+    store.onChange(() => {
+      changeCount++;
+    });
+    await store.saveLastPopoverPinned(true);
+    await store.flushSave();
+    expect(changeCount).toBe(0);
+    expect(store.getSettings().lastPopoverPinned).toBe(true);
   });
 });

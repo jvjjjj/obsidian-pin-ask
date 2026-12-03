@@ -180,9 +180,12 @@ const ZH_TRANSLATIONS = {
   settingAutoPinName: '自动在原文留下注释标记',
   settingAutoPinDesc:
     '关闭时（默认），划词提问关闭后不在原文留标，需点击「注释」手动留标；开启后回答完成自动留标。',
-  settingDefaultPinPopoverName: '打开小窗时默认固定',
-  settingDefaultPinPopoverDesc:
-    '开启后打开小窗默认处于固定状态；关闭后默认不固定，点击小窗外空白处自动关闭。',
+  settingPopoverPinModeName: '小窗打开时的固定状态',
+  settingPopoverPinModeDesc:
+    '控制每次打开小窗时的固定行为：记住上次状态、总是固定或总是不固定。',
+  popoverPinModeRemember: '记住上次状态',
+  popoverPinModePinned: '总是固定',
+  popoverPinModeUnpinned: '总是不固定',
   settingHideAutoPromptName: '隐藏「立即解释」模板提问',
   settingHideAutoPromptDesc:
     '开启后在小窗和侧栏中隐藏自动发送的默认解释模板提问，只显示 AI 解答。',
@@ -347,9 +350,12 @@ const EN_TRANSLATIONS: Record<TranslationKey, string> = {
   settingAutoPinName: 'Automatically pin answers to note',
   settingAutoPinDesc:
     'When off (default), closing a Q&A leaves no pin unless you click "Annotate". When on, completed answers pin automatically.',
-  settingDefaultPinPopoverName: 'Pin popover by default',
-  settingDefaultPinPopoverDesc:
-    'Keep newly opened popovers pinned by default. When off, clicking outside closes the popover automatically.',
+  settingPopoverPinModeName: 'Popover initial pin state',
+  settingPopoverPinModeDesc:
+    'Control whether newly opened popovers remember the last pin state, always open pinned, or always open unpinned.',
+  popoverPinModeRemember: 'Remember last state',
+  popoverPinModePinned: 'Always pinned',
+  popoverPinModeUnpinned: 'Always unpinned',
   settingHideAutoPromptName: 'Hide quick-explain prompt card',
   settingHideAutoPromptDesc:
     'Hide the auto-sent quick-explain prompt card in the popover and sidebar, showing only the AI answer.',

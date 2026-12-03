@@ -20,7 +20,7 @@ import {
 } from '../i18n';
 import { ProviderManager } from '../llm/providerManager';
 import { ThreadStore } from '../store/threadStore';
-import { ProviderType } from '../types';
+import { PopoverPinMode, ProviderType } from '../types';
 
 export class QaSettingTab extends PluginSettingTab {
   constructor(
@@ -37,6 +37,8 @@ export class QaSettingTab extends PluginSettingTab {
     switch (key) {
       case 'language':
         return settings.language ?? 'auto';
+      case 'popoverPinMode':
+        return settings.popoverPinMode ?? 'remember';
       case 'defaultExplainPrompt':
         return getEffectiveExplainPrompt(settings);
       case 'systemPrompt':
@@ -132,9 +134,9 @@ export class QaSettingTab extends PluginSettingTab {
           autoPinAnswers: Boolean(value),
         });
         return;
-      case 'defaultPinPopover':
+      case 'popoverPinMode':
         await this.store.updateSettings({
-          defaultPinPopover: Boolean(value),
+          popoverPinMode: value as PopoverPinMode,
         });
         return;
       case 'hideAutoExplainPrompt':
@@ -380,12 +382,17 @@ export class QaSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: t(locale, 'settingDefaultPinPopoverName'),
-            desc: t(locale, 'settingDefaultPinPopoverDesc'),
+            name: t(locale, 'settingPopoverPinModeName'),
+            desc: t(locale, 'settingPopoverPinModeDesc'),
             control: {
-              type: 'toggle',
-              key: 'defaultPinPopover',
-              defaultValue: true,
+              type: 'dropdown',
+              key: 'popoverPinMode',
+              defaultValue: 'remember',
+              options: {
+                remember: t(locale, 'popoverPinModeRemember'),
+                pinned: t(locale, 'popoverPinModePinned'),
+                unpinned: t(locale, 'popoverPinModeUnpinned'),
+              },
             },
           },
           {

@@ -2,6 +2,12 @@
 
 All notable changes to **Pin Ask** are documented in this file.
 
+## [0.1.8] - 2026-12-03
+
+### Added
+- **Remember popover pin state**: Toggling the pin button inside the floating popover is now remembered across opens and restarts.
+- **Popover initial pin state setting**: Unified setting under **Interaction & behavior** (`交互与自定义`) with three options: **Remember last state** (`记住上次状态`, default), **Always pinned** (`总是固定`), or **Always unpinned** (`总是不固定`).
+
 ## [0.1.7] - 2026-12-03
 
 ### Fixed

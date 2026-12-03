@@ -89,11 +89,21 @@ export class ThreadStore {
       migratedThreads[cand.id] = cand;
     }
 
+    const rawSettings = (raw.settings ?? {}) as Partial<PluginSettings> & {
+      defaultPinPopover?: boolean;
+    };
+    const mergedSettings: PluginSettings = {
+      ...DEFAULT_SETTINGS,
+      ...rawSettings,
+    };
+    if (rawSettings.popoverPinMode === undefined && rawSettings.defaultPinPopover === false) {
+      mergedSettings.popoverPinMode = 'unpinned';
+      mergedSettings.lastPopoverPinned = false;
+      changedOnLoad = true;
+    }
+
     this.data = {
-      settings: {
-        ...DEFAULT_SETTINGS,
-        ...(raw.settings ?? {}),
-      },
+      settings: mergedSettings,
       threads: migratedThreads,
     };
 
@@ -122,6 +132,11 @@ export class ThreadStore {
     } else {
       this.scheduleSave();
     }
+  }
+
+  async saveLastPopoverPinned(pinned: boolean): Promise<void> {
+    this.data.settings.lastPopoverPinned = pinned;
+    this.scheduleSave();
   }
 
   getThread(id: string): QaThread | undefined {

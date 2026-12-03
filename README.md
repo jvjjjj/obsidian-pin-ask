@@ -24,7 +24,7 @@ English | [简体中文](./README.zh-CN.md)
   - Right-click selected text → **AI explain** opens a floating popover next to your selection and streams the answer live using the full note as context (the boilerplate quick-explain prompt card is hidden automatically).
   - **Free scrolling while streaming**: read from the top or scroll up/down at any time without scroll hijacking.
   - Drag by the header, resize from the bottom-right corner, and optionally remember the popover's position and size across restarts.
-  - Pinned by default so you can read and scroll your note alongside the popover; click the pin icon to unpin (auto-closes on outside click).
+  - Remembers your last popover pin state by default (or choose **Remember last state** / **Always pinned** / **Always unpinned** in settings); when unpinned, clicking outside closes the popover automatically.
 
 - **Multi-Turn Sidebar Chat (`AI ask follow-up`)**
   - Right-click selected text → **AI ask follow-up** (or click **Ask follow-up** inside any popover) opens the right sidebar for multi-turn follow-up conversations with full current-note context.
@@ -45,7 +45,7 @@ English | [简体中文](./README.zh-CN.md)
   - Automatically follows Obsidian's display language (`getLanguage()`) for menus, popovers, sidebar, settings, notices, and built-in default prompts, or can be manually overridden in **Settings → Pin Ask → Interface language**.
 
 - **Customizable Interaction & Behavior Settings**
-  - Under **Settings → Pin Ask → Interaction & behavior**, customize **Automatically pin answers to note**, **Pin popover by default**, **Remember popover position and size** (with **Reset now**), **Hide quick-explain prompt card**, and **Show floating Quote button on selection**.
+  - Under **Settings → Pin Ask → Interaction & behavior**, customize **Automatically pin answers to note**, **Popover initial pin state** (`Remember last state` / `Always pinned` / `Always unpinned`), **Remember popover position and size** (with **Reset now**), **Hide quick-explain prompt card**, and **Show floating Quote button on selection**.
 
 See [CHANGELOG.md](./CHANGELOG.md) for full release notes across versions.
 

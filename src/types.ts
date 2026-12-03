@@ -6,6 +6,7 @@ import {
 } from './i18n';
 
 export type ProviderType = 'agy' | 'gemini' | 'openai';
+export type PopoverPinMode = 'remember' | 'pinned' | 'unpinned';
 
 export interface QaAnchor {
   exact: string;
@@ -62,7 +63,8 @@ export interface PluginSettings {
   systemPrompt: string;
   defaultExplainPrompt: string;
   autoPinAnswers: boolean;
-  defaultPinPopover: boolean;
+  popoverPinMode: PopoverPinMode;
+  lastPopoverPinned: boolean;
   hideAutoExplainPrompt: boolean;
   enableSelectionQuote: boolean;
   rememberPopoverPosition: boolean;
@@ -90,7 +92,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   systemPrompt: DEFAULT_SYSTEM_PROMPTS.zh,
   defaultExplainPrompt: DEFAULT_EXPLAIN_PROMPTS.zh,
   autoPinAnswers: false,
-  defaultPinPopover: true,
+  popoverPinMode: 'remember',
+  lastPopoverPinned: true,
   hideAutoExplainPrompt: true,
   enableSelectionQuote: true,
   rememberPopoverPosition: true,
@@ -125,6 +128,14 @@ export function isThreadPinned(thread: QaThread | undefined): boolean {
 
 export function shouldShowThreadBadge(thread: QaThread | undefined): boolean {
   return isThreadPinned(thread) && hasCompletedAnswer(thread);
+}
+
+export function resolveInitialPopoverPinned(
+  settings: Pick<PluginSettings, 'popoverPinMode' | 'lastPopoverPinned'>
+): boolean {
+  if (settings.popoverPinMode === 'pinned') return true;
+  if (settings.popoverPinMode === 'unpinned') return false;
+  return settings.lastPopoverPinned !== false;
 }
 
 export function isHiddenAutoPromptMessage(
